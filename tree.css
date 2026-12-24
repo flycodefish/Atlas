@@ -1,0 +1,44 @@
+.immersive{background:#050b19;color:#eefaff;overflow:hidden;--grey:#a1b7d3;--sea:#5bf8e0}
+.immersive nav{position:fixed;inset:0 0 auto;z-index:5;background:linear-gradient(#060e20,transparent);border:none;padding:18px 3vw;flex-wrap:nowrap;transition:opacity .35s}
+.immersive .brand svg{stroke:#66ffe1}
+.immersive .content{margin:0;width:auto;animation:none}
+.immersive button,.immersive input{background:transparent;border:none;box-shadow:none;color:#afc8df;border-radius:0;padding:7px 12px}
+.immersive button:hover,.immersive .active{color:#6effe5;text-shadow:0 0 18px #47ffe2aa}
+.immersive .active{border-bottom:2px solid}
+#universe{position:fixed;inset:0;overflow:hidden;background:radial-gradient(ellipse at 40% 50%,#0c2940,transparent 46%),radial-gradient(ellipse at 80% 70%,#131937,transparent 52%),#050c1a}
+#branches,#links{position:absolute;inset:0;touch-action:none;cursor:grab;user-select:none}
+#branches:active{cursor:grabbing}
+#branches button{position:absolute;top:0;left:0;white-space:nowrap;display:flex;align-items:center;gap:12px;padding:0 5px;height:40px;translate:-12px -50%;color:#def3ff;font-size:15px;will-change:transform,opacity;transition-property:filter,color;text-shadow:0 1px 5px #020818}
+#branches span{max-width:18vw;text-overflow:ellipsis;overflow:hidden}
+#branches i{display:block;width:14px;height:14px;border-radius:50%;background:var(--t);box-shadow:0 0 6px var(--t),0 0 26px var(--t);position:relative;transition:scale .38s}
+#branches i:after,#branches i:before{content:"";position:absolute;inset:-6px;border:1px solid var(--t);opacity:.45;border-radius:50%}
+#branches button:hover i{scale:1.45}
+#branches .hub{font-size:clamp(17px,1.5vw,28px);font-weight:600;color:white}
+#branches .hub span,#branches .prior span{position:absolute;top:64px;left:50%;translate:-50%}
+#branches .prior span{top:38px}
+#branches .hub i{background:white;scale:1.85;box-shadow:0 0 6px white,0 0 15px #46ffea,0 0 42px #24dafe}
+#branches .hub i:before{inset:-14px;border-style:dashed;animation:orbit 32s linear infinite}
+#branches .hub i:after{animation:wave 3.8s ease-out infinite}
+#branches .minor{font-size:13px;color:#a8bed7}
+#branches .minor i{scale:.55}
+@keyframes orbit{to{rotate:360deg}}
+@keyframes wave{0%{scale:.75;opacity:.8}100%{scale:2.6;opacity:0}}
+#trail,#tools,#info,#drawer,#hint{position:absolute;z-index:2}
+#trail{top:83px;left:3vw;right:3vw;white-space:nowrap;overflow:auto;color:#496788;font-size:13px;scrollbar-width:none}
+#trail button{font-size:13px}
+#tools{bottom:24px;right:3vw;display:flex;align-items:center}
+#tools button{font-size:20px}
+#tools small{font-family:Consolas}
+#hint{bottom:32px;left:3vw;font-size:12px;color:#859db8}
+#info{left:4vw;bottom:11%;width:min(380px,31vw);pointer-events:none}
+#info>*{pointer-events:auto}
+#info h2{font-size:clamp(20px,2vw,35px);margin:8px 0;overflow-wrap:anywhere}
+#info p{font-size:14px;line-height:1.75;margin-bottom:6px}
+#info button{color:#6af5de;padding-left:0;font-size:14px}
+#drawer{right:0;top:0;height:100%;width:min(470px,96vw);padding:60px 24px 40px;background:#081629f5;overflow:auto;translate:101%;transition:translate .4s;z-index:6;backdrop-filter:blur(20px)}
+#drawer.open{translate:0}
+#drawer input{border-bottom:1px solid #5ac9c5}
+#drawer .card{background:transparent;border:none;border-top:1px solid #274258;border-radius:0;padding:20px 0}
+#drawer .primary,#drawer .tag{color:#6af5de;background:transparent}
+.full nav,.full #trail,.full #hint{opacity:0;pointer-events:none}
+@media(max-width:850px){#info{width:44vw;bottom:12%}#info p,#hint{display:none}#branches button{font-size:13px}#branches .minor{font-size:11px}#tools{bottom:8px}#trail{top:62px}.immersive nav{padding:10px}.immersive nav button{padding:5px}}

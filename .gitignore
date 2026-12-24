@@ -1,0 +1,23 @@
+bin/
+*.log
+.env*
+*.db
+*.sqlite*
+node_modules/
+target/
+dist/
+*.atlas
+
+# Local build overrides and application data
+atlas.local.json
+workspace.json
+*.db-*
+*.dat
+*.lnk
+*.exe
+*.dll
+*.pfx
+*.pem
+*.key
+*.WebView2/
+view/

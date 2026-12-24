@@ -1,0 +1,43 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+const c={URL}
+for(const f of ['library','detail','news'])vm.runInNewContext(fs.readFileSync(f+'.js','utf8'),c)
+const catalog=vm.runInNewContext('industryFeeds',c)
+const ids=catalog.map(f=>f.id)
+assert.equal(new Set(catalog.map(f=>f.url)).size,20)
+const config=c.newsSettings('',catalog[0].url,24,[...ids,'unknown','openai'])
+assert.equal(c.newsJobs(config,Date.now()).length,catalog.length)
+assert.equal(c.newsJobs(c.newsSettings('FL','',0),Date.now()).length,3)
+assert.throws(()=>c.newsSettings('','',0,['unknown']))
+const story=(source,url)=>c.newsItem(source,'AI release on a research topic',url,'2026-12-20','News summary','10.1/item')
+const a=story('OpenAI','https://example.org/a'),b=story('Google AI','https://example.org/b'),p=story('Crossref','https://example.org/a')
+assert.equal(c.mergeNews([a,b,p],[]).length,3)
+assert.equal(c.academicNews(a),false)
+assert.equal(c.industryNews(a),true)
+const next=c.newsSettings('','','0',['google'])
+const kept=c.savedNews({config:{...config,query:'FL'},items:[a,b,p],updated:10},next)
+assert.equal(kept.items.length,1)
+assert.equal(kept.items[0].url,b.url)
+const merged=c.mergeNews([a,{...b,url:a.url}],[])
+assert.equal(merged.length,1)
+const reduced=c.savedNews({config,items:merged},next)
+assert.equal(reduced.items[0].sources.join(),'Google AI')
+assert.equal(reduced.items[0].summary,'')
+async function run(){
+ const result=await c.collectNews(next,kept,20,[['Google AI',async()=>{throw Error('HTTP 503')}]])
+ assert.equal(result.items.length,1)
+ assert.equal(result.reports[0].error,'HTTP 503')
+ assert.equal(result.updated,10)
+}
+run().catch(e=>{console.error(e);process.exitCode=1})
+
+const groups=vm.runInNewContext('feedGroups',c)
+assert.deepEqual([...groups.flatMap(g=>g.feeds.map(f=>f.id))].sort(),[...ids].sort())
+assert.equal(new Set(ids).size,ids.length)
+for(const f of catalog.slice(10)){
+ const article=story(f.name,f.url)
+ const label=['spectrum','mit-tr'].includes(f.id)?'媒体报道':f.id==='kexue'?'技术博客':'官方来源'
+ assert.equal(c.reportOrigin(article).label,label)
+ assert.equal(c.reportOrigin(story(f.name,'https://example.org/post')).official,false)
+}
+assert.equal(c.inChannel({item:story('Berkeley AI Research','https://bair.berkeley.edu/post')},'科研前沿'),true)
+assert.equal(c.reportOrigin(story('Google Research','https://research.google/blog/test')).publisher,'google')

@@ -1,0 +1,56 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+const c={crypto,structuredClone,URL}
+for(const f of ['workspace','library','scholars','detail','lenses','personal','research','news','updates'])vm.runInNewContext(fs.readFileSync(f+'.js','utf8'),c)
+const path=['Research','FL'],quote='A synchronized topology reduces the communication burden.'
+function paper(title,rank='相关'){return {title,authors:['Lee'],paths:[path],rank,abstract:quote}}
+const old=paper('Old work'),fresh=paper('Sparse topology','候选')
+let s=c.ensureIds({step:5,path,topics:[path],blocked:[],papers:[old,fresh]})
+s=c.personalChange(s,path,{entry:{kind:'待解问题',title:'How does sparse topology affect convergence?',body:'PRIVATE',next:'test',stage:'验证中',refs:[old._id]}})
+c.syncUpdates(s)
+assert.equal(c.updateUnread(s),0)
+fresh.rank='相关'
+c.snapshotData(s)
+c.snapshotData(s)
+assert.equal(c.updateUnread(s),1)
+const event=c.updateRows(s)[0]
+assert.equal(event.priority,2)
+assert.ok(!c.updatePrompt(event).includes('PRIVATE'))
+const raw=JSON.stringify({kind:'新增方案',text:'建议验证',quote})
+assert.throws(()=>c.reviewUpdate(s,event.row,'分析',raw.replace('topology','protocol')))
+const analyzed=c.reviewUpdate(s,event.row,'分析',raw)
+assert.equal(c.updateUnread(analyzed),0)
+assert.equal(c.updateRows(analyzed)[0].row.ai.quote,quote)
+const accepted=c.reviewUpdate(analyzed,event.row,'关联')
+c.snapshotData(accepted)
+const restored=c.unpack(c.portable(accepted))
+c.syncUpdates(restored)
+const saved=c.updateRows(restored)[0]
+assert.equal(saved.row.status,'已关联')
+assert.equal(saved.entry.stage,'验证中')
+assert.equal(saved.entry.body,'PRIVATE')
+assert.equal(saved.entry.refs.length,2)
+assert.equal(event.entry.refs.length,1)
+assert.throws(()=>c.reviewUpdate(restored,event.row,'关联'))
+const ignored=c.reviewUpdate(s,event.row,'忽略')
+c.syncUpdates(ignored)
+assert.equal(c.updateUnread(ignored),0)
+assert.equal(c.updateRows(ignored)[0].row.status,'已忽略')
+analyzed.papers[1].abstract='Revised contents'
+c.syncUpdates(analyzed)
+assert.equal(c.updateRows(analyzed)[0].row.ai,undefined)
+assert.throws(()=>c.reviewUpdate(analyzed,event.row,'关联'))
+restored.papers.pop()
+c.snapshotData(restored)
+assert.equal(c.updateRows(restored).length,0)
+assert.equal(restored.personal[0].entries[0].refs.length,1)
+s.personal[0].entries[0].stage='已验证'
+c.syncUpdates(s)
+assert.equal(c.updateUnread(s),0)
+s.papers.push(paper('Another work'))
+c.snapshotData(s)
+const topic=c.updateRows(s)[0]
+assert.equal(topic.entry,undefined)
+assert.equal(c.updateUnread(c.reviewUpdate(s,topic.row,'已读')),0)
+s.topics=[]
+c.syncUpdates(s)
+assert.equal(c.updateUnread(s),0)

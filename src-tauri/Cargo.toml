@@ -1,0 +1,12 @@
+[package]
+name="atlas-research"
+version="0.2.0"
+edition="2021"
+[build-dependencies]
+tauri-build="2"
+[dependencies]
+tauri="2"
+rfd="0.15"
+tempfile="3"
+keyring={version="3",features=["apple-native","windows-native","linux-native"]}
+rusqlite={version="0.32",features=["bundled"]}
