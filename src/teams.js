@@ -186,53 +186,129 @@ function watchDue(state,now=Date.now()){
 function watchWindow(now){
  return new Date(now-90*86400000).toISOString().slice(0,10)
 }
-async function watchFetch(target,now){
+function watchPaperKey(p){return normDOI(p.doi)||titleKey(p)}
+function watchItemKey(x){return x.doi||x.key}
+async function watchFetch(target,now,errors=[]){
  const works=[]
  for(let i=0;i<target.ids.length;i+=8){
   const ids=target.ids.slice(i,i+8).join('|')
-  const data=await academic('https://api.openalex.org/works?filter=authorships.author.id:'+ids+',from_publication_date:'+watchWindow(now)+'&sort=publication_date:desc&per_page=50')
-  if(!Array.isArray(data.results))throw Error('作品列表不可用')
-  works.push(...data.results)
+  const url='https://api.openalex.org/works?filter=authorships.author.id:'+ids+',from_publication_date:'+watchWindow(now)+'&sort=publication_date:desc&per_page=50'
+  const visited=new Set()
+  try{
+   for(let page=1;page<=200;page++){
+    const data=await academic(url+'&page='+page)
+    if(!Array.isArray(data.results))throw Error('作品列表不可用')
+    const rows=data.results
+    if(!rows.length)break
+    const signature=JSON.stringify(rows.map(w=>w.id||w.doi||w.title))
+    if(visited.has(signature))throw Error('分页重复，已保留取得的结果')
+    visited.add(signature)
+    works.push(...rows)
+    if(rows.length<50||page*50>=data.meta?.count)break
+    if(page===200)throw Error('已达到分页上限')
+   }
+  }catch(e){errors.push('OpenAlex · '+String(e).slice(0,120))}
+ }
+ return works
+}
+function watchArxivMatch(target,authors){
+ const names=new Set(authors.map(nameToken))
+ const matches=new Set(target.members.filter(m=>m.author&&names.has(nameToken(m.name))).map(m=>nameToken(m.name)))
+ if(target.key)return matches.size>=2
+ if(!matches.size)return false
+ return target.records.some(r=>r.paper.authors.some(a=>names.has(nameToken(a))&&!matches.has(nameToken(a))))
+}
+let watchArxivTime=0
+async function watchArxiv(target,now,errors){
+ const works=[],names=[...new Set(target.members.filter(m=>m.author).map(m=>normalName(m.name).replace(/[^\p{L}\p{M} .'-]/gu,'').trim()).filter(Boolean))]
+ const date=d=>d.replaceAll('-','')
+ for(let i=0;i<names.length;i+=6){
+  const query='('+names.slice(i,i+6).map(n=>'au:"'+n+'"').join(' OR ')+') AND submittedDate:['+date(watchWindow(now))+'0000 TO '+date(new Date(now).toISOString().slice(0,10))+'2359]'
+  try{
+   const visited=new Set()
+   for(let page=0;page<25;page++){
+    const delay=watchArxivTime+3100-Date.now()
+    if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay))
+    watchArxivTime=Date.now()
+    const rows=await fetchNewsXML('https://export.arxiv.org/api/query?search_query='+encodeURIComponent(query)+'&start='+page*40+'&max_results=40&sortBy=submittedDate&sortOrder=descending',true)
+    if(!rows.length)break
+    if(visited.has(rows[0].url))throw Error('分页重复')
+    visited.add(rows[0].url)
+    for(const r of rows){
+     if(!r.date||!watchArxivMatch(target,r.authors))continue
+     works.push({preprint:r,doi:r.doi,title:r.title,publication_date:new Date(r.date).toISOString().slice(0,10)})
+    }
+    if(rows.length<40)break
+    if(page===24)throw Error('已达到分页上限')
+   }
+  }catch(e){errors.push('arXiv · '+String(e).slice(0,120));break}
  }
  return works
 }
 function watchMerge(state,results,now){
  const at=new Date(now).toISOString()
  const list=watchList(state),teams=structuredClone(state.teams||[])
- const seen=new Set(state.papers.map(p=>normDOI(p.doi)).concat(state.blocked))
+ const seen=new Set(state.papers.map(watchPaperKey).concat(state.blocked))
  const old=state.radar||{items:[],runs:[]}
- for(const item of old.items)seen.add(item.doi)
- const unidentified=state.papers.filter(p=>!p.doi),additions=new Map(),failed=[],skipped=[],done=[]
+ for(const item of old.items)seen.add(watchItemKey(item))
+ const additions=new Map(),failed=[],skipped=[],done=[]
+ const byTitle=new Map(),pending=new Map()
+ function index(map,p,value){
+  const key=titleKey({...p,year:''})
+  if(!map.has(key))map.set(key,[])
+  map.get(key).push(value)
+ }
+ for(const p of state.papers)index(byTitle,p,p)
+ function sameVersion(a,b){
+  if(!a.doi||!b.doi)return !!matchIncoming([a],b)
+  if(![a,b].some(p=>p.source==='arXiv'||p.doi.startsWith('10.48550/arxiv.')))return false
+  return !!matchIncoming([a],{...b,doi:''})
+ }
  for(const target of list){
   const batch=results.get(JSON.stringify(target.ids))
   if(!target.ready||!batch){skipped.push(target.name);continue}
   if(batch.error){failed.push(target.name+' · '+batch.error);continue}
-  done.push(target.name)
+  for(const error of batch.errors||[])failed.push(target.name+" · "+error)
+  if(!batch.errors?.length)done.push(target.name)
   const paths=target.records.flatMap(r=>r.paper.paths)
   const titles=new Set()
   for(const work of batch.works){
+   const pre=work?.preprint
    const doi=normDOI(work?.doi)
-   if(!/^10\.\d+\/\S+$/.test(doi)||typeof work.title!=='string'||!work.title.trim()||seen.has(doi)||!Array.isArray(work.authorships)||work.authorships.length>25)continue
+   if(!work||pre&&(!Array.isArray(pre.authors)||!pre.url)||doi&&!/^10\.\d+\/\S+$/.test(doi)||typeof work.title!=='string'||!work.title.trim())continue
    if(!/^\d{4}-\d\d-\d\d$/.test(work.publication_date)||work.publication_date<watchWindow(now)||work.publication_date>at.slice(0,10))continue
    let meta
-   try{meta=oaMetadata(work)}catch{continue}
-   if(new Set(meta.authors.filter(a=>target.ids.includes(a.id)).map(a=>a.id)).size<(target.key?2:1))continue
-   const paper={separateSignatures:true,doi,title:work.title.trim(),year:work.publication_date.slice(0,4),rank:'候选',paths:[],authors:meta.authors.map(a=>a.name),source:'OpenAlex',date:new Date(now).toLocaleDateString(),abstract:abstractOA(work).slice(0,10000),abstractSource:'OpenAlex',scholarMeta:meta,venue:work.primary_location?.source?.display_name||''}
-   if(!additions.has(doi)){
-    if(matchIncoming(unidentified,paper))continue
-    if(seen.has(titleKey(paper)))continue
-    // Distinct DOI records can share a title and year.
-    additions.set(doi,{paper,item:{at,doi,title:paper.title,published:work.publication_date,from:[],unread:true}})
+   if(pre){
+    if(!watchArxivMatch(target,pre.authors))continue
+   }else{
+    try{meta=oaMetadata(work)}catch{continue}
+    if(new Set(meta.authors.filter(a=>target.ids.includes(a.id)).map(a=>a.id)).size<(target.key?2:1))continue
    }
-   const row=additions.get(doi)
+   const source=pre?'arXiv':'OpenAlex'
+   const paper={separateSignatures:true,doi,title:work.title.trim(),year:work.publication_date.slice(0,4),rank:'候选',paths:[],authors:pre?pre.authors:meta.authors.map(a=>a.name),source,date:new Date(now).toLocaleDateString(),abstract:(pre?pre.summary:abstractOA(work)).slice(0,10000),abstractSource:source,venue:pre?'arXiv':work.primary_location?.source?.display_name||''}
+   if(pre)paper.url=pre.url
+   else paper.scholarMeta=meta
+   const key=watchPaperKey(paper)
+   if(seen.has(key)||seen.has(titleKey(paper)))continue
+   let row=additions.get(key)
+   if(!row){
+    const title=titleKey({...paper,year:''})
+    if(byTitle.get(title)?.some(p=>sameVersion(p,paper)))continue
+    row=pending.get(title)?.find(r=>sameVersion(r.paper,paper))
+    if(!row){
+     row={paper,item:{at,doi,key,title:paper.title,published:work.publication_date,from:[],unread:true}}
+     additions.set(key,row)
+     index(pending,paper,row)
+    }
+   }
    row.paper.paths=[...new Map([...row.paper.paths,...(paths.length?paths:[state.path])].map(p=>[JSON.stringify(p),p])).values()].slice(0,6)
    if(!row.item.from.includes(target.name))row.item.from.push(target.name)
    titles.add(row.paper.title)
   }
   if(target.key){
    const team=teams.find(t=>t.key===target.key)
-   team.checked=at
-   if(titles.size)journal(team,'OpenAlex','共同署名候选 · '+[...titles].join('\n'),true)
+   if(!batch.errors?.length)team.checked=at
+   if(titles.size)journal(team,'关注查新','共同署名候选 · '+[...titles].join('\n'),true)
   }
  }
  const rows=[...additions.values()].sort((a,b)=>b.item.published.localeCompare(a.item.published))
@@ -242,7 +318,7 @@ function watchMerge(state,results,now){
 }
 function watchBrief(state){
  const items=state.radar?.items||[]
- const rows=items.map(x=>({x,p:state.papers.find(p=>normDOI(p.doi)===x.doi)})).filter(r=>r.p)
+ const rows=items.map(x=>({x,p:state.papers.find(p=>watchPaperKey(p)===watchItemKey(x))})).filter(r=>r.p)
  rows.sort((a,b)=>Number(b.x.unread)-Number(a.x.unread)||b.x.from.length-a.x.from.length||b.x.published.localeCompare(a.x.published))
  return rows.slice(0,12)
 }

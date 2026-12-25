@@ -72,6 +72,12 @@ function showPaper(p){
    '<button id="getAbstract">联网补查摘要</button><hr><small>DOI　'+esc(row.doi||'未提供')+'<br>收录日期　'+esc(row.date)+'　·　'+esc(row.rank)+'</small>'+
    (row.citationLinks||[]).map(l=>'<p>'+esc(l.direction==='引用它'?'本篇引用':'引用本篇')+' · '+esc(l.title)+'</p>').join('')+'</section>'
   const q=v=>dialog.querySelector(v)
+  if(row.source==='arXiv'&&/^https:\/\/arxiv\.org\/abs\/[a-zA-Z0-9.\/-]+$/.test(row.url||'')&&!window.__TAURI__){
+   const link=document.createElement('button')
+   link.textContent='在 arXiv 核对原文 ↗'
+   link.onclick=()=>send('news-open',row.url).catch(()=>{})
+   q('#extractPaper').after(link)
+  }
   q('#extractPaper').hidden=!!row.preview
   q('#extractPaper').onclick=()=>openExtraction(row)
   q('#askPaper').onclick=()=>openAssistant({name:'当前论文',papers:[row],path:row.paths[0]})

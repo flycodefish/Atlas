@@ -54,7 +54,15 @@ async function runWatch(auto=false,force=false){
    if(!watchList(s).some(v=>v.ready&&JSON.stringify(v.ids)===key))continue
    if(results.has(key))continue
    watchMessage='正在检查 · '+t.name;watchUpdate()
-   try{results.set(key,{works:await watchFetch(t,now)})}
+   try{
+    const errors:string[]=[]
+    const works=await watchFetch(t,now,errors)
+    if(auto&&s.watchHours===0)return
+    if(!watchList(s).some(v=>v.ready&&JSON.stringify(v.ids)===key))continue
+    watchMessage='正在查找 arXiv 预印本 · '+t.name;watchUpdate()
+    works.push(...await watchArxiv(t,now,errors))
+    results.set(key,{works,errors})
+   }
    catch(e){results.set(key,{error:String(e).slice(0,120)})}
   }
   if(auto&&(s.watchHours===0||!watchList(s).some(v=>v.ready)))return
@@ -62,7 +70,8 @@ async function runWatch(auto=false,force=false){
   await persistLibrary(next,['学者与团队','检查关注动态'])
   refreshBadge()
   const run=next.radar.runs[0]
-  if(run.count||run.failed.length)notify('关注动态 · 新增 '+run.count+' 篇候选'+(run.failed.length?'，部分来源检查失败':''))
+  if(run.count)showWatchNotice(next.papers.slice(0,run.count),next.radar.items.filter(x=>x.at===run.at),run.failed.length)
+  else if(run.failed.length)notify('关注动态 · 新增 '+run.count+' 篇候选'+(run.failed.length?'，部分来源检查失败':''))
   if(tab==='候选'&&literatureTab==='待审核'&&!document.querySelector('dialog[open]'))render()
  }catch(e){watchRetry=Date.now()+3600000;notify('查新未保存 · '+String(e))}
  finally{
@@ -73,7 +82,7 @@ function WatchFeed({manage=false}:any={}){
  const state:any=s
  const targets=watchList(state),ready=targets.filter(t=>t.ready)
  const data=state.radar||{items:[],runs:[]},last=data.runs[0]
- const current=data.items.filter(x=>state.papers.some(p=>normDOI(p.doi)===x.doi))
+ const current=data.items.filter(x=>state.papers.some(p=>watchPaperKey(p)===watchItemKey(x)))
  const unread=current.filter(x=>x.unread)
  const [only,filter]=React.useState(false)
  const [limit,more]=React.useState(6)
@@ -86,7 +95,7 @@ function WatchFeed({manage=false}:any={}){
   finally{lock(false);watchPaint()}
  }
  const stamp=(v:string)=>new Date(v).toLocaleString()
- const mark=(doi?:string)=>change({radar:{...data,items:data.items.map(x=>!doi||x.doi===doi?{...x,unread:false}:x)}})
+ const mark=(doi?:string)=>change({radar:{...data,items:data.items.map(x=>!doi||watchItemKey(x)===doi?{...x,unread:false}:x)}})
  const pending=targets.filter(t=>!t.ready)
  const members=[...new Map(targets.flatMap(t=>t.members).map(m=>[m.id,m])).values()].filter(m=>!m.author||m.conflict)
  function choose(m:any,c:any){
@@ -99,7 +108,7 @@ function WatchFeed({manage=false}:any={}){
  <summary>关注管理　·　{ready.length} / {targets.length} 已就绪　{watchRunning?'正在处理…':members.some(m=>m.conflict&&!m.author)?'有同名作者待确认':pending.length?'有待匹配对象':''}</summary>
  <div className="row"><button className="primary" disabled={!targets.length||watchRunning||writing} onClick={()=>runWatch()}>{watchRunning?'处理中…':'匹配并查新'}</button>
  <select aria-label="查新频率" disabled={writing} value={state.watchHours??24} onChange={e=>change({watchHours:+e.target.value})}><option value="0">仅手动</option><option value="24">每天检查</option><option value="168">每周检查</option></select></div>
- <p>运行期间通过论文 DOI 向 OpenAlex 核对署名，按作者 ID 查询近 90 天成果。团队至少需要两位成员共同署名，新成果进入候选。仅手动模式下请点击「匹配并查新」。</p>
+ <p>运行期间通过论文 DOI 向 OpenAlex 核对署名，按作者 ID 查询近 90 天成果。同时向 arXiv 发送已匹配的学者姓名，按姓名及已知合作者筛选预印本。团队至少需要两位成员共同署名。新成果进入候选，姓名匹配仍需核实。仅手动模式下请点击「匹配并查新」。</p>
  {!targets.length&&<p>从学者档案或团队主页关注研究者。</p>}
  <p>默认每天查新，每周更新引用与近期主题，每月核对重复合作者、机构和已登记的公开 HTTPS 主页。仅手动模式暂停全部定时任务。</p>
  <label><input type="checkbox" checked={!!state.autoTeamAI} disabled={writing||watchRunning} onChange={e=>{
@@ -119,7 +128,7 @@ function WatchFeed({manage=false}:any={}){
  {watchBrief(state).length>0&&<details ref={myBrief} className="watchBrief" open={!!state.watchDigest}>
  <summary>✦ 关注简报</summary>
  <p>按研究问题和偏好解读，优先未读和多方关注的成果。发送研究问题、偏好、关注路径和以下标题及 DOI，最多 12 篇。</p>
- <details><summary>查看本轮资料</summary>{watchBrief(state).map(({p})=><button key={p.doi} className="paperTitle" onClick={()=>showPaper(p)}>{p.title} ↗</button>)}</details>
+ <details><summary>查看本轮资料</summary>{watchBrief(state).map(({p})=><button key={watchPaperKey(p)} className="paperTitle" onClick={()=>showPaper(p)}>{p.title} ↗</button>)}</details>
  <button className="primary" disabled={watchRunning||writing} onClick={async()=>{lock(true);try{await generateWatchDigest()}finally{if(myBrief.current)lock(false)}}}>{state.watchDigest?'更新关注简报':'生成关注简报'}</button>
  {state.watchDigest&&<p style={{whiteSpace:'pre-wrap'}}>{state.watchDigest}</p>}</details>}
  {last&&<details><summary>{stamp(last.at)} · 新增 {last.count} 篇 · 失败 {last.failed.length} 项　查看日志</summary>
@@ -129,10 +138,10 @@ function WatchFeed({manage=false}:any={}){
  {only&&!unread.length&&<small>已读完所有新成果</small>}
  <div className="row"><button className={only?'active':'flat'} onClick={()=>filter(!only)}>仅看未读</button><button className="flat" disabled={!unread.length||writing||watchRunning} onClick={()=>mark()}>全部标为已读</button></div>
  {list.slice(0,limit).map(x=>{
- const paper=state.papers.find(p=>normDOI(p.doi)===x.doi)
- return <article key={x.doi}><small>{x.unread?'●　':''}{x.from.join(' · ')}　/　发表于 {x.published}　/　{paper?.rank||'已移除'}</small>
- <button className="paperTitle" disabled={!paper} onClick={()=>{if(x.unread&&!writing&&!watchRunning)mark(x.doi);showPaper(paper)}}>{x.title} ↗</button>
- <small>发现于 {stamp(x.at)}　·　OpenAlex</small></article>})}
+ const paper=state.papers.find(p=>watchPaperKey(p)===watchItemKey(x))
+ return <article key={watchItemKey(x)}><small>{x.unread?'●　':''}{x.from.join(' · ')}　/　发表于 {x.published}　/　{paper?.rank||'已移除'}</small>
+ <button className="paperTitle" disabled={!paper} onClick={()=>{if(x.unread&&!writing&&!watchRunning)mark(watchItemKey(x));showPaper(paper)}}>{x.title} ↗</button>
+ <small>发现于 {stamp(x.at)}　·　{paper?.source||'OpenAlex'}</small></article>})}
  {list.length>limit&&<button onClick={()=>more(limit+10)}>查看更多</button>}</>}
  </section>
 }
@@ -209,4 +218,37 @@ function ObservationPanel({id,label}:any){
  {!row.log?.length&&<small>首次检查建立对照记录，尚无变化。</small>}
  {row.log?.map(log=><article key={log.at}><small>{stamp(log.at)}</small>{log.changes.map((v,i)=><p key={i}>{v}</p>)}</article>)}
  </details>
+}
+
+function showWatchNotice(papers:any[],items:any[],failures:number){
+ let el=document.getElementById('watchNotice')
+ if(!el){el=document.createElement('aside');el.id='watchNotice';document.body.append(el)}
+ function close(){ReactDOM.unmountComponentAtNode(el);el.remove()}
+ ReactDOM.render(<WatchNotice key={items[0]?.at} papers={papers} items={items} failures={failures} close={close}/>,el)
+}
+function WatchNotice({papers,items,failures,close}:any){
+ const [open,expand]=React.useState(false)
+ const [read,setRead]=React.useState<string[]>([])
+ const names=[...new Set(items.flatMap(x=>x.from))]
+ async function view(p){
+  const key=watchPaperKey(p)
+  const current=s.papers.find(v=>watchPaperKey(v)===key)
+  if(!current){notify('该论文已移除');return}
+  showPaper(current)
+  const radar=(s as any).radar
+  if(!radar?.items.some(x=>watchItemKey(x)===key&&x.unread))return
+  try{
+   await persistLibrary({...s,radar:{...radar,items:radar.items.map(x=>watchItemKey(x)===key?{...x,unread:false}:x)}})
+   setRead(prev=>[...prev,key]);refreshBadge();watchUpdate()
+  }catch(e){notify(String(e))}
+ }
+ return <section className="releasePanel">
+ <h2 role="status">关注动态 · 新增 {papers.length} 篇论文</h2>
+ <p>{names.slice(0,2).join('、')}{names.length>2?' 等':''} · 已加入候选</p>
+ {failures>0&&<small>部分来源未完成，请在关注管理查看日志。</small>}
+ <div className="watchNoticeList">{(open?papers:papers.slice(0,1)).map(p=>
+ <button className="paperTitle" key={watchPaperKey(p)} onClick={()=>view(p)}>
+ <small>{read.includes(watchPaperKey(p))?'已读 · ':''}{p.source==='arXiv'?'arXiv · 合著姓名匹配，待核实':'OpenAlex'}</small><br/>{p.title} ↗</button>)}</div>
+ <div className="row"><button className="primary" onClick={()=>papers.length===1?view(papers[0]):expand(!open)}>{papers.length===1?'查看论文':open?'收起列表':'查看全部 '+papers.length+' 篇'}</button>
+ <button onClick={close}>稍后</button></div></section>
 }

@@ -26,9 +26,9 @@ function briefSources(state,news,aliases,from,to,fusion=true){
   add('研究变化',[updateKey(row),row.stamp],row.at,60+priority*20,
    (entry?.title||path.at(-1))+' · '+event.reason,{p,ai:row.ai})
  }
- const papers=new Map(state.papers.filter(p=>p.doi).map(p=>[normDOI(p.doi),p]))
+ const papers=new Map(state.papers.map(p=>[normDOI(p.doi)||titleKey(p),p]))
  for(const item of state.radar?.items||[]){
-  const p=papers.get(normDOI(item.doi)),at=Date.parse(item.at)
+  const p=papers.get(normDOI(item.doi)||item.key),at=Date.parse(item.at)
   if(p&&inside(at))add('关注成果',p._id,at,40+Math.min(10,item.from.length),item.from.join(' · '),{p})
  }
  for(const team of state.teams||[])if(team.follow)for(const note of team.history){

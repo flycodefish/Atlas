@@ -1230,3 +1230,11 @@ canvas.netMap{position:relative;inset:auto;pointer-events:auto}
 .releasePanel details p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28vh;overflow:auto}
 .releasePanel .row{margin-top:14px;flex-wrap:wrap}
 #releaseNotice button.primary{background:var(--accent);color:var(--surface);border-radius:8px}
+
+#watchNotice{position:fixed;right:24px;bottom:24px;z-index:99;width:min(370px,88vw);max-height:75vh;overflow:auto;overflow-wrap:anywhere;border:1px solid var(--edge);border-radius:16px;color:var(--ink);background:var(--surface);padding:20px;box-shadow:0 12px 48px #0002}
+#watchNotice h2{font-size:18px;margin:0}
+#watchNotice button.primary{background:var(--accent);color:var(--surface);border-radius:8px}
+.watchNoticeList{max-height:34vh;overflow:auto;margin:12px 0}
+.watchNoticeList button{display:block;text-align:left;width:100%;white-space:normal;padding:10px 0;border-top:1px solid var(--edge)}
+body:has(#releaseNotice:not(:empty)) #watchNotice{bottom:auto;top:68px;max-height:calc(50vh - 80px)}
+body:has(#watchNotice) #releaseNotice:not(:empty){max-height:45vh;overflow:auto}

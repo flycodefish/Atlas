@@ -175,7 +175,7 @@ function newsItem(source,title,url,when,summary,doi,authors=[]){
  url=newsLink(url)||newsLink(doi&&'https://doi.org/'+doi)
  if(!title||!url)return null
  const date=Date.parse(when)
- return {title,url,doi,authors:authors.filter(Boolean).slice(0,40).map(a=>String(a).slice(0,120)),date:Number.isFinite(date)?date:0,
+ return {title,url,doi,authors:authors.filter(Boolean).slice(0,source==='arXiv'?1000:40).map(a=>String(a).slice(0,120)),date:Number.isFinite(date)?date:0,
   summarySource:source,summary:abstractText(summary).replace(/\s+/g,' ').slice(0,2400),sources:[source]}
 }
 function sourceText(html){
@@ -628,7 +628,7 @@ function parseEventAI(raw,inputs){
 function rankEvents(state,events,aliases){
  const reports=events.flatMap(item=>item.reports||[item])
  const byReport=new Map(rankNews(state,reports,aliases).map(row=>[row.item,row]))
- const followed=new Map((state.radar?.items||[]).map(r=>[normDOI(r.doi),r.from.join(' · ')]))
+ const followed=new Map((state.radar?.items||[]).filter(r=>r.doi).map(r=>[normDOI(r.doi),r.from.join(' · ')]))
  const changes=new Map()
  if(state.researchUpdates?.rows?.length)for(const r of updateRows(state)){
   const doi=normDOI(r.p.doi)
