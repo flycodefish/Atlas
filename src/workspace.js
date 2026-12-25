@@ -91,6 +91,10 @@ ids.add(p._id)
   if(a.drawerTransparency!==undefined)check(Number.isInteger(a.drawerTransparency)&&a.drawerTransparency>=0&&a.drawerTransparency<=80,'侧边栏透明度')
   check(['density','speed'].every(k=>Number.isFinite(a[k])&&a[k]>=.5&&a[k]<=2)&&str(a.theme),'外观')
  }
+ for(const q of d.suggestions||[]){
+  if(q.basis!==undefined)check(['论文明示','AI 推测'].includes(q.basis),'研究问题来源')
+  if(q.evidence!==undefined)check(Array.isArray(q.evidence)&&q.evidence.every(e=>e&&str(e.id)&&str(e.quote)&&['摘要','标题'].includes(e.source)),'建议依据')
+ }
  for(const q of d.suggestions||[])if(q.added!==undefined)check(strings(q.added),'建议归属')
  for(const entry of [...(d.suggestions||[]),...(d.batches||[]),...(d.personal||[]).flatMap(r=>r.entries)])if(entry.removedRefs!==undefined)check(strings(entry.removedRefs),'历史引用')
  if(typeof reconcileLibrary==='function'){reconcileLibrary(d);indexEntities(d)}
