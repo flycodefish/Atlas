@@ -30,8 +30,26 @@ static class ReleaseUpdate {
         try{
             var json=new JavaScriptSerializer();
             using(var r=await client.GetAsync("https://api.github.com/repos/"+Repo+"/releases/latest")){
-                if(r.StatusCode==HttpStatusCode.NotFound)return json.Serialize(new{current=Current()});
-                r.EnsureSuccessStatusCode();
+                if(r.StatusCode==HttpStatusCode.NotFound)return json.Serialize(new{current=Current(),missing=true});
+                int status=(int)r.StatusCode;
+                if(status==403||status==429){
+                    var retry=r.Headers.RetryAfter;
+                    System.Collections.Generic.IEnumerable<string> values;
+                    bool exhausted=r.Headers.TryGetValues("X-RateLimit-Remaining",out values)&&System.Linq.Enumerable.Contains(values,"0");
+                    if(status==429||exhausted||retry!=null||(await r.Content.ReadAsStringAsync()).IndexOf("rate limit",StringComparison.OrdinalIgnoreCase)>=0){
+                        long now=(DateTime.UtcNow.Ticks-621355968000000000L)/TimeSpan.TicksPerSecond;
+                        long reset=0;
+                        if(r.Headers.TryGetValues("X-RateLimit-Reset",out values))
+                            long.TryParse(System.Linq.Enumerable.FirstOrDefault(values),out reset);
+                        if(retry!=null){
+                            if(retry.Delta.HasValue)reset=Math.Max(reset,now+(long)retry.Delta.Value.TotalSeconds);
+                            if(retry.Date.HasValue)reset=Math.Max(reset,now+(long)(retry.Date.Value-DateTimeOffset.UtcNow).TotalSeconds);
+                        }
+                        if(reset<=now||reset>now+86400)reset=now+300;
+                        return json.Serialize(new{retryAt=(reset+2)*1000L});
+                    }
+                }
+                if(!r.IsSuccessStatusCode)throw new Exception("GitHub 更新接口返回 HTTP "+status);
                 var release=json.Deserialize<Obj>(await r.Content.ReadAsStringAsync());
                 var version=VersionOf((string)release["tag_name"]);
                 if(version==null||(bool)release["draft"]||(bool)release["prerelease"])return json.Serialize(new{current=Current()});
@@ -69,6 +87,8 @@ static class ReleaseUpdate {
                 }catch{Directory.Delete(stage,true);throw;}
                 return "ready";
             }
-        }finally{busy=false;}
+        }catch(TaskCanceledException){throw new Exception("连接 GitHub 超时，请稍后重试");}
+        catch(HttpRequestException){throw new Exception("无法连接 GitHub，请检查网络、代理或证书");}
+        finally{busy=false;}
     }
 }
