@@ -47,6 +47,22 @@ class Atlas : Form {
     static bool restart;
     bool exiting;
     NotifyIcon tray;
+    [System.Runtime.InteropServices.DllImport("shell32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern uint ExtractIconEx(string path,int index,out IntPtr large,out IntPtr small,uint count);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool DestroyIcon(IntPtr handle);
+    static System.Drawing.Icon ReadAppIcon(){
+        IntPtr large,small;
+        ExtractIconEx(Application.ExecutablePath,0,out large,out small,1);
+        try{
+            var handle=large!=IntPtr.Zero?large:small;
+            return handle==IntPtr.Zero?System.Drawing.SystemIcons.Application:
+                (System.Drawing.Icon)System.Drawing.Icon.FromHandle(handle).Clone();
+        }finally{
+            if(large!=IntPtr.Zero)DestroyIcon(large);
+            if(small!=IntPtr.Zero&&small!=large)DestroyIcon(small);
+        }
+    }
     readonly string trayFile=Path.Combine(home,"close-to-tray.flag");
     void RestoreWindow(){
         Show();
@@ -88,7 +104,9 @@ class Atlas : Form {
         // Read only the settings column before the first native paint.
         var theme=storage.Query("SELECT json_extract(settings,'$.appearance.theme') FROM workspace");
         BackColor=System.Drawing.ColorTranslator.FromHtml(theme=="paper"?"#f6f8f6":"#050c1a");
-        Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);FormBorderStyle=FormBorderStyle.None;Text=development?"Atlas DEV":"Atlas   /   知域"; Width=1200; Height=810;
+        FormBorderStyle=FormBorderStyle.None;
+        Icon=ReadAppIcon();
+        Text=development?"Atlas DEV":"Atlas   /   知域"; Width=1200; Height=810;
         MinimumSize=new System.Drawing.Size(780,580);
         if(!test)WindowState=FormWindowState.Maximized;else Size=new System.Drawing.Size(1780,1120);
         if(test){Opacity=0;ShowInTaskbar=false;}
