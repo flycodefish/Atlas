@@ -127,3 +127,26 @@ async function undoSpace(){
   location.reload()
  }catch(e){notify(e.message)}
 }
+function syncDirection(base,local,remote,empty,cloudBase=base){
+ if(!remote)return base?'conflict':'upload'
+ if(remote===local)return 'equal'
+ if(!base)return empty?'download':'conflict'
+ if(local===base)return remote===cloudBase?'unchanged':'download'
+ return remote===cloudBase?'upload':'conflict'
+}
+function syncPayload(state){
+ const data=JSON.parse(portable(state)).data
+ // Navigation within the same map should not count as an edit.
+ data.path=data.path.slice(0,1)
+ return JSON.stringify(data)
+}
+async function syncFingerprint(payload){
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload))
+ return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+}
+function syncRestore(local,remote){
+ const next={...local}
+ for(const key of portableFields)delete next[key]
+ for(const key of portableFields)if(Object.hasOwn(remote,key))next[key]=remote[key]
+ return next
+}

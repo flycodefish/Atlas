@@ -11,6 +11,7 @@ using Microsoft.Web.WebView2.Core;
 using System.Web.Script.Serialization;
 
 class Atlas : Form {
+    bool syncingReload;
     static bool test=Environment.GetCommandLineArgs().Length>1 && Environment.GetCommandLineArgs()[1]=="--test";
     static string home=test?Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test"):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AtlasResearch");
     static string page=new Uri(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"../dist/index.html"))).AbsoluteUri;
@@ -255,7 +256,10 @@ class Atlas : Form {
                             Bounds=savedBounds;WindowState=previous;
                         }
                     }
-                    if(op=="load")result=storage.Load();
+                    if(op=="github-sync")result=await GithubSync.Run(home,m[1]);
+                    if(op=="load"){result=storage.Load(); syncingReload=false;}
+                    if(syncingReload&&(op=="save"||op=="restore"||op=="undo"||op=="sync-restore"))throw new Exception("Reloading workspace");
+                    if(op=="sync-restore"){storage.Save(m[1],true);syncingReload=true;}
                     if(op=="save")storage.Save(m[1],false);
                     if(op=="restore")storage.Save(m[1],true);
                     if(op=="undo")storage.Undo();

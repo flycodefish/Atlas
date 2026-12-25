@@ -1,0 +1,95 @@
+const gitSyncKey='atlas.github.sync.1'
+let gitSyncRunning=false
+function GithubSyncPanel(){
+ const [cfg,setCfg]=React.useState(()=>JSON.parse(localStorage.getItem(gitSyncKey)||'{}'))
+ const [repo,setRepo]=React.useState(cfg.repo||'')
+ const [device,setDevice]=React.useState(cfg.device||'我的电脑')
+ const token=React.useRef<HTMLInputElement>(null)
+ const [msg,status]=React.useState('仅手动同步，科研数据以明文快照保存在私有仓库。')
+ const [busy,lock]=React.useState(false)
+ const [conflict,choose]=React.useState<any>(null)
+ const [history,versions]=React.useState<any[]>([])
+ if((window as any).__TAURI__)return null
+ const call=(action:string,fields={})=>send('github-sync',JSON.stringify({id:cfg.id,action,...fields}))
+ function remember(next:any){
+  localStorage.setItem(gitSyncKey,JSON.stringify(next));setCfg(next)
+ }
+ async function run(fn:()=>Promise<void>){
+  if(gitSyncRunning)return
+  gitSyncRunning=true;lock(true);status('正在处理…')
+  try{await fn()}catch(e){status(String(e))}finally{gitSyncRunning=false;lock(false)}
+ }
+ async function connect(){
+  const info=JSON.parse(await call('connect',{repo:repo.trim(),token:token.current!.value.trim()}))
+  token.current!.value=''
+  remember({...info,device:device.trim()||'我的电脑'})
+  status('已连接私有仓库，点击立即同步以检查数据。')
+ }
+ async function applyRemote(raw:string,expected:string,base?:string){
+  const next=syncRestore(structuredClone(s),unpack(raw))
+  const payload=snapshotData(next)
+  const hash=await syncFingerprint(syncPayload(next))
+  const cloud=base||await syncFingerprint(syncPayload(JSON.parse(raw).data))
+  if(pendingWrite||syncPayload(s)!==expected||s.base!==next.base||s.model!==next.model||s.enabled!==next.enabled)throw Error('本地数据已变化，请重新同步')
+  pendingWrite=send('sync-restore',payload)
+  try{
+   await pendingWrite
+   try{remember({...cfg,base:base||hash,cloud,at:Date.now(),device})}catch{localStorage.removeItem(gitSyncKey)}
+   recordActivity('系统',base?'恢复 GitHub 历史版本':'下载 GitHub 工作空间')
+   location.reload()
+  }finally{pendingWrite=null}
+ }
+ async function sync(force?:string){
+  if(pendingWrite)await pendingWrite
+  const raw=portable(ensureIds(s)),local=syncPayload(s)
+  unpack(raw)
+  const hash=await syncFingerprint(local)
+  const remote=JSON.parse(await call('read'))
+  const other=remote?unpack(remote.raw):null
+  const cloud=other?await syncFingerprint(syncPayload(JSON.parse(remote.raw).data)):''
+  if(pendingWrite||syncPayload(s)!==local)throw Error('本地数据已变化，请重试')
+  const empty=!s.portrait&&!s.briefing&&!s.digest&&!s.watchDigest&&!['papers','folders','topics','personal','teams','people','blocked','batches','suggestions','profiles','teamNotes','opportunities','dossiers'].some(k=>(s as any)[k]?.length)&&!s.bio&&!s.name&&!s.role&&s.path.length===1&&s.path[0]==='研究领域'
+  let mode=syncDirection(cfg.base,hash,cloud,empty,cfg.cloud)
+  if(force&&conflict?.local===hash&&conflict?.cloud===cloud)mode=force
+  choose(null)
+  if(mode==='unchanged'){remember({...cfg,device,at:Date.now()});status('本地与云端均无变更');return}
+  if(mode==='conflict'){
+   choose({local:hash,cloud,count:other?.papers.length})
+   status(other?'两端数据不同，已保留双方版本。下载前会在本机备份，上传后可从 GitHub 历史恢复。':'远端文件不存在，请检查仓库和权限。')
+   return
+  }
+  if(mode==='download')return applyRemote(remote.raw,local)
+  if(mode==='upload')await call('upload',{raw,sha:remote?.sha||'',device:device.trim()||'Atlas'})
+  remember({...cfg,base:hash,cloud:hash,at:Date.now(),device})
+  status(mode==='equal'?'本地与云端一致':'已上传 · '+JSON.parse(raw).data.papers.length+' 篇文献')
+  recordActivity('系统',mode==='equal'?'检查 GitHub 同步':'上传 GitHub 工作空间')
+  versions([])
+ }
+ async function restore(ref:string){
+  const local=syncPayload(s)
+  const raw=await call('version',{ref})
+  const remote=JSON.parse(await call('read'))
+  if(!remote)throw Error('无法读取云端当前版本')
+  const base=await syncFingerprint(syncPayload(JSON.parse(remote.raw).data))
+  if(window.confirm('恢复到本机？当前工作空间将保留一次回退，云端保持原样。'))await applyRemote(raw,local,base)
+  else status('已取消恢复')
+ }
+ return <div className="githubSync"><h2>GitHub 手动同步</h2>
+ <fieldset disabled={busy}>
+ {!cfg.id?<><small>请先创建专用私有仓库。使用仅授权该仓库、Contents 可读写的 GitHub 细粒度令牌。令牌由 Windows 加密保存。</small>
+ <label>私有仓库<input placeholder="用户名/Atlas-Data" value={repo} onChange={e=>setRepo(e.target.value)}/></label>
+ <label>GitHub 令牌<input ref={token} type="password" autoComplete="off"/></label></>:<>
+ <b>{cfg.repo}</b><p>{cfg.login} · 最近同步 {cfg.at?new Date(cfg.at).toLocaleString():'暂无'}</p></>}
+ <label>设备名称（显示在提交记录中）<input maxLength={40} value={device} onChange={e=>setDevice(e.target.value)}/></label>
+ <p role="status">{msg}</p>
+ {!cfg.id?<button className="primary" onClick={()=>run(connect)}>连接 GitHub</button>:<>
+ <div className="row"><button className="primary" onClick={()=>run(()=>sync())}>立即同步</button>
+ <button onClick={()=>run(async()=>{const rows=JSON.parse(await call('history'));versions(rows);status('最近 '+rows.length+' 个版本')})}>历史版本</button>
+ <button onClick={()=>run(async()=>{await call('disconnect');remember({});versions([]);choose(null);status('已移除本机令牌')})}>断开连接</button></div>
+ {conflict&&<div><p>本机 {s.papers.length} 篇 · 云端 {conflict.count??'未知'} 篇</p>
+ <button onClick={()=>run(()=>sync('upload'))}>用本机版更新云端</button>
+ {conflict.cloud&&<button onClick={()=>run(()=>sync('download'))}>用云端版替换本机</button>}</div>}
+ {history.map(r=><p key={r.sha}>{new Date(r.date).toLocaleString()} · {r.message.slice(0,80)} <button onClick={()=>run(()=>restore(r.sha))}>恢复到本机</button></p>)}
+ </>}
+ </fieldset></div>
+}

@@ -14,7 +14,7 @@ for(const file of ['tracking.js','discovery.js','briefing.js','updates.js','news
 const themes=fs.readdirSync('themes').filter(n=>n.endsWith('.json')).map(n=>JSON.parse(fs.readFileSync('themes/'+n)))
 for(const t of themes)if(!t.id||t.nodes.length!==6||!Object.values(t.colors).concat(t.nodes).every(c=>/^#[\da-f]{6}$/i.test(c)))throw Error('Invalid palette')
 const config={jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext}
-const out=ts.transpileModule(['Shell','Library','Scholars','Teams','Notebook','MapEditor','Assistant','Research','Evolution','Opportunities','PeopleNetwork','Dossier','Watch','FrontPage','Briefing','Updates','StoryChat','SearchTrial','News','Portrait','Literature'].map(n=>fs.readFileSync('src/'+n+'.tsx','utf8')).join('\n'),{compilerOptions:config,reportDiagnostics:true})
+const out=ts.transpileModule(['GithubSync','Shell','Library','Scholars','Teams','Notebook','MapEditor','Assistant','Research','Evolution','Opportunities','PeopleNetwork','Dossier','Watch','FrontPage','Briefing','Updates','StoryChat','SearchTrial','News','Portrait','Literature'].map(n=>fs.readFileSync('src/'+n+'.tsx','utf8')).join('\n'),{compilerOptions:config,reportDiagnostics:true})
 if(out.diagnostics.length)throw Error(out.diagnostics.map(d=>d.messageText).join())
 fs.writeFileSync('dist/shell.js','const palettes='+JSON.stringify(themes)+';\n'+out.outputText)
 
