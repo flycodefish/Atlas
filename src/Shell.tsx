@@ -69,8 +69,25 @@ function Appearance(){
  {(['intro','motion','stars','flow'] as const).map((k,i)=><label key={k}>{['启动动画','界面动效','星空背景','连线流光'][i]}<input type="checkbox" checked={cfg[k]} onChange={()=>update({[k]:!cfg[k]})}/></label>)}
  {(['speed','density'] as const).map(k=><label key={k}>{k==='speed'?'动画速度':'星尘密度'} · {cfg[k]}×<input type="range" min=".5" max="2" step=".25" value={cfg[k]} onChange={e=>update({[k]:Number(e.target.value)})}/></label>)}
  <small>外观即时保存 · 系统减少动效设置优先</small>
+ <TraySetting/>
  <h2>工作空间</h2><p>备份文献、科研地图、个人档案和审核记录。文件为明文，不包含 API 配置和附件。</p>
  <div className="row"><button onClick={exportSpace}>导出 .atlas</button><button onClick={chooseSpace}>导入工作空间</button><button onClick={undoSpace}>切换上一次备份</button></div><GithubSyncPanel/><ReleasePanel/></section>
+}
+function TraySetting(){
+ const [enabled,setEnabled]=React.useState((window as any).atlasTray)
+ const [saving,setSaving]=React.useState(false)
+ if(typeof enabled!=='boolean')return null
+ async function toggle(){
+  setSaving(true)
+  try{
+   await send('tray',enabled?'off':'on')
+   ;(window as any).atlasTray=!enabled
+   setEnabled(!enabled)
+  }catch{}finally{setSaving(false)}
+ }
+ return <><h2>后台运行</h2>
+ <label>关闭窗口后最小化到系统托盘<input type="checkbox" checked={enabled} disabled={saving} onChange={toggle}/></label>
+ <small>单击托盘图标恢复窗口，右键可重启或退出 Atlas。仅对本机当前版本生效。</small></>
 }
 let firstWelcome=false
 function initShell(){

@@ -3,17 +3,19 @@ let release:any={},checking=false,releaseTimer=0,releaseText=''
 function paintRelease(){
  window.dispatchEvent(new Event('atlas-release'))
 }
+let releaseRetryTimer=0
+function scheduleReleaseRetry(result:{retryAt:number}){
+ const at=result.retryAt
+ releaseText='GitHub 请求已达上限。可关闭代理或更换节点后点击「检查更新」。将于 '+new Date(at).toLocaleTimeString()+' 自动重试。'
+ window.clearTimeout(releaseRetryTimer)
+ releaseRetryTimer=window.setTimeout(()=>{if(release===result)checkRelease()},Math.max(0,at-Date.now())+100)
+}
 async function checkRelease(manual=false){
- if(!installed||checking||release.retryAt>Date.now())return
+ if(!installed||checking||(!manual&&release.retryAt>Date.now()))return
  checking=true;releaseText='正在检查…';paintRelease()
  try{
   release=JSON.parse(await send('release'))
-  if(release.retryAt){
-   const at=release.retryAt
-   releaseText='GitHub 请求已达上限，将于 '+new Date(at).toLocaleTimeString()+' 自动重试'
-   window.setTimeout(()=>{if(release.retryAt===at)checkRelease()},Math.max(0,at-Date.now())+100)
-   return
-  }
+  if(release.retryAt){scheduleReleaseRetry(release);return}
   if(release.missing){releaseText='未找到公开的正式发布版本';return}
   releaseText=release.version?'发现新版本 v'+release.version:'暂无更新'
   if(release.version&&!manual&&localStorage.getItem('atlas.later')!==release.version){
@@ -36,7 +38,11 @@ function ReleasePanel({notice=false}={}) {
  async function update(){
   if(checking||pendingWrite||gitSyncRunning){notify('请等待当前操作完成');return}
   checking=true;releaseText='正在下载并校验，完成后自动重启…';paintRelease()
-  try{const result=JSON.parse(await send('release',release.version));if(result.retryAt){release=result;releaseText='GitHub 请求已达上限，请于 '+new Date(result.retryAt).toLocaleTimeString()+' 后重新检查';window.setTimeout(()=>{if(release===result){release={};releaseText='可以重新检查更新';paintRelease()}},Math.max(0,result.retryAt-Date.now())+100);return}release={};releaseText='版本已变化，请重新检查'}
+  try{
+   release=JSON.parse(await send('release',release.version))
+   if(release.retryAt)scheduleReleaseRetry(release)
+   else releaseText='版本已变化，请重新检查'
+  }
   catch(e){releaseText='更新失败 · '+String(e)}
   finally{checking=false;paintRelease()}
  }
@@ -50,6 +56,6 @@ function ReleasePanel({notice=false}={}) {
  {release.version&&release.notes&&<details><summary>更新说明</summary><p>{release.notes}</p></details>}
  <div className="row">
  {release.version&&<button className="primary" disabled={checking} onClick={update}>更新并重启</button>}
- {notice?<button disabled={checking} onClick={later}>稍后</button>:<button disabled={checking||release.retryAt>Date.now()} onClick={()=>checkRelease(true)}>检查更新</button>}
+ {notice?<button disabled={checking} onClick={later}>稍后</button>:<button disabled={checking} onClick={()=>checkRelease(true)}>检查更新</button>}
  </div></section>
 }

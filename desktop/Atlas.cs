@@ -44,6 +44,31 @@ class Atlas : Form {
         Padding=WindowState==FormWindowState.Normal&&!full?new Padding(6):Padding.Empty;
         if(!full)MaximizedBounds=Screen.FromControl(this).WorkingArea;
     }
+    static bool restart;
+    bool exiting;
+    NotifyIcon tray;
+    readonly string trayFile=Path.Combine(home,"close-to-tray.flag");
+    void RestoreWindow(){
+        Show();
+        if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+        Activate();
+    }
+    void SetupTray(){
+        var menu=new ContextMenuStrip();
+        menu.Items.Add("打开 Atlas",null,(s,e)=>RestoreWindow());
+        menu.Items.Add("重启 Atlas",null,(s,e)=>{restart=true;exiting=true;Close();});
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("退出 Atlas",null,(s,e)=>{exiting=true;Close();});
+        tray=new NotifyIcon{Icon=Icon,Text=Text,ContextMenuStrip=menu,Visible=File.Exists(trayFile)};
+        tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)RestoreWindow();};
+        FormClosing+=(s,e)=>{
+            if(!exiting&&tray.Visible&&e.CloseReason==CloseReason.UserClosing){
+                e.Cancel=true;
+                Hide();
+            }
+        };
+        FormClosed+=(s,e)=>{tray.Visible=false;tray.Dispose();menu.Dispose();};
+    }
     [STAThread] static void Main(){
         SetProcessDPIAware();
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
@@ -52,6 +77,7 @@ class Atlas : Form {
             Directory.CreateDirectory(home);
             using(var workspace=new Workspace(home))
                 Application.Run(new Atlas(workspace));
+            if(restart)System.Diagnostics.Process.Start(Application.ExecutablePath,development?"--dev":"");
         }catch(Exception ex){
             if(test)File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"error.log"),ex.ToString());
             else MessageBox.Show(ex.ToString());
@@ -67,6 +93,7 @@ class Atlas : Form {
         if(!test)WindowState=FormWindowState.Maximized;else Size=new System.Drawing.Size(1780,1120);
         if(test){Opacity=0;ShowInTaskbar=false;}
         view.BackColor=BackColor;view.DefaultBackgroundColor=BackColor;view.Dock=DockStyle.Fill; Controls.Add(view);
+        if(!test)SetupTray();
         Shown+=Init;
     }
     static readonly HttpClient http=new HttpClient(new HttpClientHandler{
@@ -180,6 +207,7 @@ class Atlas : Form {
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(home,"view"));
             await view.EnsureCoreWebView2Async(env);
             var core=view.CoreWebView2;
+            if(!test)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasTray="+(tray.Visible?"true":"false"));
             if(!development&&!test)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasVersion='"+ReleaseUpdate.Current()+"'");
             if(development)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasDev=true");
             core.Settings.AreBrowserAcceleratorKeysEnabled=false;
@@ -192,6 +220,12 @@ class Atlas : Form {
                     var m=json.Deserialize<string[]>(a.WebMessageAsJson);
                     op=m[0]; requestId=m[2];
                     string k=Path.Combine(home,"key.dat"),result="";
+                    if(op=="tray"&&!test){
+                        if(m[1]=="on")File.WriteAllText(trayFile,"1");
+                        else if(m[1]=="off")File.Delete(trayFile);
+                        else throw new Exception("未知托盘设置");
+                        tray.Visible=m[1]=="on";
+                    }
                     if(op=="news-open"){
                         var target=new Uri(m[1],UriKind.Absolute);
                         if(target.Scheme!="https"||target.UserInfo!=""||!target.IsDefaultPort||target.HostNameType!=UriHostNameType.Dns)
@@ -266,7 +300,7 @@ class Atlas : Form {
                     }
                     if(op=="release"&&!development&&!test){
                         result=await ReleaseUpdate.Run(m[1]);
-                        if(result=="ready"){Close();return;}
+                        if(result=="ready"){exiting=true;Close();return;}
                     }
                     if(op=="github-sync"){
                         if(development)throw new Exception("GitHub sync disabled in DEV");
@@ -325,7 +359,7 @@ class Atlas : Form {
                 Close();
             };
             core.Navigate(page);
-        }catch(Exception ex){if(test)File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"error.log"),ex.ToString());else MessageBox.Show(ex.ToString());Close();}
+        }catch(Exception ex){if(test)File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"error.log"),ex.ToString());else MessageBox.Show(ex.ToString());exiting=true;Close();}
     }
 }
 
