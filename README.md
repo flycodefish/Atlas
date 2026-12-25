@@ -1,10 +1,18 @@
 # Atlas · 知域
 
+[![下载 Atlas Windows x64 安装包](docs/assets/download-windows.svg)](https://github.com/flycodefish/Atlas/releases/latest/download/Atlas-Setup-x64.exe)
+
+[直接下载安装包（.exe）](https://github.com/flycodefish/Atlas/releases/latest/download/Atlas-Setup-x64.exe) · [查看更新说明与历史版本](https://github.com/flycodefish/Atlas/releases)
+
 Atlas 是一款本地运行的科研地图桌面应用。你可以从已读论文出发，梳理一个方向的代表性工作、合作团队和仍待解决的问题。
 
 ## Windows 安装（普通用户）
 
-从提供安装包的 [GitHub Releases](https://github.com/flycodefish/Atlas/releases) 下载 Atlas-Setup-x64.exe。退出已有稳定版（包括托盘），双击安装。安装到当前用户的 %LOCALAPPDATA%\Programs\AtlasResearch，可从桌面或开始菜单启动。无需 Git、Node.js 或开发工具。需要 64 位 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 运行时。卸载请使用 Windows「已安装的应用」，个人数据会保留。开发版仍从源码运行。
+1. 点击上方绿色按钮下载 `Atlas-Setup-x64.exe`，无需安装 Git 或 Node.js。
+2. 如果已在使用 Atlas，请先从系统托盘退出稳定版。
+3. 双击安装包，选择「立即安装」或「自定义安装」。安装完成后点击「立即体验」。
+
+支持 64 位 Windows 10/11，需要 .NET Framework 4.8 和 Microsoft Edge WebView2 运行时。卸载时保留个人数据。
 
 ## 从论文开始
 
