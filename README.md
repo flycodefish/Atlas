@@ -2,6 +2,10 @@
 
 Atlas 是一款本地运行的科研地图桌面应用。你可以从已读论文出发，梳理一个方向的代表性工作、合作团队和仍待解决的问题。
 
+## Windows 安装（普通用户）
+
+从提供安装包的 [GitHub Releases](https://github.com/flycodefish/Atlas/releases) 下载 Atlas-Setup-x64.exe。退出已有稳定版（包括托盘），双击安装。安装到当前用户的 %LOCALAPPDATA%\Programs\AtlasResearch，可从桌面或开始菜单启动。无需 Git、Node.js 或开发工具。需要 64 位 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 运行时。卸载请使用 Windows「已安装的应用」，个人数据会保留。开发版仍从源码运行。
+
 ## 从论文开始
 
 1. 在「导入」中选择 Zotero 导出的 CSV、CSL JSON、BibTeX 或 RIS 文件。
@@ -74,4 +78,4 @@ npm install
 
 桌面版启动进入主界面后检查 flycodefish/Atlas 的最新正式 Release，之后每 6 小时检查一次。设置中的「软件更新」可随时手动检查。「稍后」仅隐藏该版本的主动提醒。请先保存编辑内容，关闭其他 Atlas 稳定版窗口，再点「更新并重启」。更新仅替换 bin 和 dist 内的程序文件，源码目录和个人数据库保持独立。源码构建用户如需重新编译，请先更新源码以免降级。
 
-维护者在稳定分支更新 package.json 的三段版本号，提交并推送对应的 v主版本.次版本.修订号 标签。GitHub Actions 在 Windows 上构建、测试并发布 Atlas-Windows-x64.zip。普通提交及开发版不会触发客户端更新。当前客户端需要 GitHub 提供的 SHA-256 摘要，缺少摘要时不安装。
+维护者在稳定分支更新 package.json 的三段版本号，提交并推送对应的 v主版本.次版本.修订号 标签。GitHub Actions 在 Windows 上构建、测试并发布 Atlas-Setup-x64.exe 和用于软件内更新的 Atlas-Windows-x64.zip。普通提交及开发版不会触发客户端更新。当前客户端需要 GitHub 提供的 SHA-256 摘要，缺少摘要时不安装。

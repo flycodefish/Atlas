@@ -33,4 +33,4 @@ jobs:
       - name: Publish Windows package
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$env:GITHUB_REF_NAME" ./dist-release/Atlas-Windows-x64.zip --verify-tag --generate-notes
+        run: gh release create "$env:GITHUB_REF_NAME" ./dist-release/Atlas-Setup-x64.exe ./dist-release/Atlas-Windows-x64.zip --verify-tag --generate-notes
