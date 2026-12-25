@@ -70,8 +70,39 @@ function Appearance(){
  {(['speed','density'] as const).map(k=><label key={k}>{k==='speed'?'动画速度':'星尘密度'} · {cfg[k]}×<input type="range" min=".5" max="2" step=".25" value={cfg[k]} onChange={e=>update({[k]:Number(e.target.value)})}/></label>)}
  <small>外观即时保存 · 系统减少动效设置优先</small>
  <TraySetting/>
+ <StorageSettings/>
  <h2>工作空间</h2><p>备份文献、科研地图、个人档案和审核记录。文件为明文，不包含 API 配置和附件。</p>
  <div className="row"><button onClick={exportSpace}>导出 .atlas</button><button onClick={chooseSpace}>导入工作空间</button><button onClick={undoSpace}>切换上一次备份</button></div><GithubSyncPanel/><ReleasePanel/></section>
+}
+function StorageSettings(){
+ const [info,setInfo]=React.useState<any>(null)
+ const [busy,setBusy]=React.useState('')
+ const [message,setMessage]=React.useState('')
+ const available=typeof (window as any).atlasTray==='boolean'
+ async function run(op:string){
+  if(busy)return
+  if(op==='data-move'&&(pendingWrite||gitSyncRunning||checking)){notify('请等待保存、同步或更新完成');return}
+  setBusy(op);setMessage('')
+  try{
+   if(op!=='data-info')await send(op)
+   if(op==='data-cache')setMessage('已清理网页磁盘缓存')
+   if(op!=='data-open')setInfo(JSON.parse(await send('data-info')))
+  }catch(e){setMessage(String(e))}
+  finally{setBusy('')}
+ }
+ React.useEffect(()=>{if(available)run('data-info')},[])
+ if(!available)return null
+ const mb=(n:number)=>(n/1048576).toFixed(1)+' MB'
+ return <><h2>数据存储</h2>
+ {info&&<><p style={{overflowWrap:'anywhere'}}>{info.path}</p>
+ <p>科研数据库 {mb(info.bytes)} · 浏览器数据约 {mb(info.viewBytes)}</p></>}
+ <div className="row">
+ <button disabled={!!busy} onClick={()=>run('data-open')}>打开数据目录</button>
+ <button disabled={!!busy} onClick={()=>run('data-move')}>迁移数据库并重启</button>
+ <button disabled={!!busy} onClick={()=>run('data-cache')}>清理缓存</button>
+ </div>
+ <small>迁移后保留原数据库备份，密钥和浏览器数据留在本机原位置。仅清理网页磁盘缓存，不删除文献、设置或登录信息。</small>
+ <p role="status">{busy==='data-info'?'正在计算占用空间…':busy?'正在处理…':message}</p></>
 }
 function TraySetting(){
  const [enabled,setEnabled]=React.useState((window as any).atlasTray)

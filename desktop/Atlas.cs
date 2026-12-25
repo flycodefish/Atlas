@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -44,6 +44,45 @@ class Atlas : Form {
         Padding=WindowState==FormWindowState.Normal&&!full?new Padding(6):Padding.Empty;
         if(!full)MaximizedBounds=Screen.FromControl(this).WorkingArea;
     }
+    static string dataDir,moveTo;
+    static string DataDir(string profile){
+        var pointer=Path.Combine(profile,"workspace-path.txt");
+        if(!File.Exists(pointer))return profile;
+        var dir=File.ReadAllText(pointer);
+        if(!Path.IsPathRooted(dir)||!File.Exists(Path.Combine(dir,"atlas.db")))
+            throw new IOException("无法访问科研数据库，请检查磁盘或恢复原目录："+dir);
+        return dir;
+    }
+    static void Migrate(string profile,string source,string destination){
+        string db=Path.Combine(source,"atlas.db");
+        string file=Path.Combine(destination,"atlas.db");
+        string pointer=Path.Combine(profile,"workspace-path.txt");
+        string temp=pointer+"."+Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(destination);
+        using(var input=File.Open(db,FileMode.Open,FileAccess.Read,FileShare.None)){
+            if(File.Exists(db+"-wal")||File.Exists(db+"-journal"))throw new IOException("数据库仍在使用");
+            using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                input.CopyTo(output);output.Flush(true);
+            }
+            using(var check=new Workspace(destination)){
+                if(check.Query("PRAGMA quick_check")!="ok")throw new IOException("数据库校验失败");
+            }
+            File.WriteAllText(temp,destination);
+            if(File.Exists(pointer))File.Replace(temp,pointer,null);
+            else File.Move(temp,pointer);
+        }
+    }
+    static long ProfileSize(string dir){
+        long total=0;
+        try{
+            foreach(var entry in new DirectoryInfo(dir).EnumerateFileSystemInfos()){
+                if((entry.Attributes&FileAttributes.ReparsePoint)!=0)continue;
+                if(entry is DirectoryInfo)total+=ProfileSize(entry.FullName);
+                else total+=((FileInfo)entry).Length;
+            }
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+        return total;
+    }
     static bool restart;
     bool exiting;
     NotifyIcon tray;
@@ -75,7 +114,7 @@ class Atlas : Form {
         menu.Items.Add("重启 Atlas",null,(s,e)=>{restart=true;exiting=true;Close();});
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出 Atlas",null,(s,e)=>{exiting=true;Close();});
-        tray=new NotifyIcon{Icon=Icon,Text=Text,ContextMenuStrip=menu,Visible=File.Exists(trayFile)};
+        tray=new NotifyIcon{Icon=Icon,Text=Text,ContextMenuStrip=menu,Visible=!File.Exists(trayFile)||File.ReadAllText(trayFile).Trim()!="0"};
         tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)RestoreWindow();};
         FormClosing+=(s,e)=>{
             if(!exiting&&tray.Visible&&e.CloseReason==CloseReason.UserClosing){
@@ -91,8 +130,13 @@ class Atlas : Form {
         Application.EnableVisualStyles();
         try{
             Directory.CreateDirectory(home);
-            using(var workspace=new Workspace(home))
+            dataDir=DataDir(home);
+            using(var workspace=new Workspace(dataDir))
                 Application.Run(new Atlas(workspace));
+            if(moveTo!=null){
+                try{Migrate(home,dataDir,moveTo);}
+                catch(Exception error){MessageBox.Show("迁移失败，继续使用原数据库。"+error.Message,"Atlas");}
+            }
             if(restart)System.Diagnostics.Process.Start(Application.ExecutablePath,development?"--dev":"");
         }catch(Exception ex){
             if(test)File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"error.log"),ex.ToString());
@@ -238,9 +282,30 @@ class Atlas : Form {
                     var m=json.Deserialize<string[]>(a.WebMessageAsJson);
                     op=m[0]; requestId=m[2];
                     string k=Path.Combine(home,"key.dat"),result="";
+                    if(op=="data-info"&&!test){
+                        var size=await Task.Run(()=>ProfileSize(Path.Combine(home,"view")));
+                        result=json.Serialize(new{path=dataDir,bytes=new FileInfo(Path.Combine(dataDir,"atlas.db")).Length,viewBytes=size});
+                    }
+                    if(op=="data-open"&&!test)System.Diagnostics.Process.Start("explorer.exe","\""+dataDir+"\"");
+                    if(op=="data-cache"&&!test)await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+                    if(op=="data-move"&&!test){
+                        using(var picker=new FolderBrowserDialog{Description="选择父目录，将创建独立的 Atlas 数据文件夹。迁移后自动重启，原数据库保留为备份。"}){
+                            if(picker.ShowDialog(this)==DialogResult.OK){
+                                var dest=Path.Combine(picker.SelectedPath,development?"AtlasData-Dev":"AtlasData");
+                                if(Directory.Exists(dest)||File.Exists(dest))throw new IOException("目标文件夹已存在，请另选位置以免覆盖。");
+                                var drive=new DriveInfo(Path.GetPathRoot(dest));
+                                if(drive.DriveType!=DriveType.Fixed)throw new IOException("请选择本机固定磁盘。");
+                                if(dest.StartsWith(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,".."))+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)||
+                                    dest.StartsWith(stableHome+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)||
+                                    dest.StartsWith(stableHome+"-Dev"+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))
+                                    throw new IOException("请选择程序和个人配置目录之外的位置。");
+                                moveTo=dest;restart=true;exiting=true;Close();return;
+                            }
+                        }
+                    }
                     if(op=="tray"&&!test){
                         if(m[1]=="on")File.WriteAllText(trayFile,"1");
-                        else if(m[1]=="off")File.Delete(trayFile);
+                        else if(m[1]=="off")File.WriteAllText(trayFile,"0");
                         else throw new Exception("未知托盘设置");
                         tray.Visible=m[1]=="on";
                     }
@@ -326,7 +391,7 @@ class Atlas : Form {
                     }
                     if(op=="stable-copy"){
                         if(!development||test)throw new Exception("DEV only");
-                        result=Workspace.ReadSnapshot(stableHome);
+                        result=Workspace.ReadSnapshot(DataDir(stableHome));
                     }
                     if(op=="load"){result=storage.Load(); syncingReload=false;}
                     if(syncingReload&&(op=="save"||op=="restore"||op=="undo"||op=="sync-restore"))throw new Exception("Reloading workspace");

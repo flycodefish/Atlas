@@ -21,6 +21,7 @@ async function checkRelease(manual=false){
   if(release.version&&!manual&&localStorage.getItem('atlas.later')!==release.version){
    let target=document.getElementById('releaseNotice')
    if(!target){target=document.createElement('aside');target.id='releaseNotice';document.body.append(target)}
+   checking=false
    ReactDOM.render(<ReleasePanel notice/>,target)
   }
  }catch(e){release={};releaseText=e instanceof Error?e.message:'检查失败，请稍后重试'}
@@ -33,7 +34,7 @@ function startReleaseChecks(){
 }
 function ReleasePanel({notice=false}={}) {
  const [,refresh]=React.useReducer((x:number)=>x+1,0)
- React.useEffect(()=>{const fn=()=>refresh();window.addEventListener('atlas-release',fn);return ()=>window.removeEventListener('atlas-release',fn)},[])
+ React.useLayoutEffect(()=>{const fn=()=>refresh();window.addEventListener('atlas-release',fn);return ()=>window.removeEventListener('atlas-release',fn)},[])
  if(!installed||notice&&!release.version)return null
  async function update(){
   if(checking||pendingWrite||gitSyncRunning){notify('请等待当前操作完成');return}
