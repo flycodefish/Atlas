@@ -1,9 +1,9 @@
 const host=window.chrome?.webview, calls=new Map()
 let id=0
 function send(op,data=''){
- if(window.__TAURI__)return window.__TAURI__.core.invoke('bridge',{op,data}).catch(e=>{notify(String(e));throw e});return new Promise((resolve,reject)=>{calls.set(String(++id),{resolve,reject});host.postMessage([op,data,String(id)])})
+ if(window.__TAURI__)return window.__TAURI__.core.invoke('bridge',{op,data}).catch(e=>{notify(String(e));throw e});return new Promise((resolve,reject)=>{calls.set(String(++id),{resolve,reject,quiet:op==='release'});host.postMessage([op,data,String(id)])})
 }
-if(!window.__TAURI__)host.addEventListener('message',({data:[n,value,error]})=>{const c=calls.get(n);calls.delete(n);if(error){notify(error);c?.reject(Error(error))}else c?.resolve(value)})
+if(!window.__TAURI__)host.addEventListener('message',({data:[n,value,error]})=>{const c=calls.get(n);calls.delete(n);if(error){if(!c?.quiet)notify(error);c?.reject(Error(error))}else c?.resolve(value)})
 const $=s=>document.querySelector(s)
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const brand='<div class="brand"><svg width="36" height="36" viewBox="0 0 40 40" fill="none" stroke="#007666" stroke-width="2"><circle cx="20" cy="20" r="17"/><ellipse cx="20" cy="20" rx="8" ry="17" transform="rotate(35 20 20)"/><path d="M4 14Q20 31 36 26"/><circle cx="26" cy="24" r="4" fill="#007666"/></svg>Atlas <small>知域</small></div>'

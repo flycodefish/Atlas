@@ -22,3 +22,5 @@ workspace.json
 *.WebView2/
 view/
 .atlas-dev
+.atlas-update-*/
+dist-release/

@@ -180,6 +180,7 @@ class Atlas : Form {
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(home,"view"));
             await view.EnsureCoreWebView2Async(env);
             var core=view.CoreWebView2;
+            if(!development&&!test)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasVersion='"+ReleaseUpdate.Current()+"'");
             if(development)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasDev=true");
             core.Settings.AreBrowserAcceleratorKeysEnabled=false;
             core.NavigationStarting+=(s,a)=>{a.Cancel=a.Uri!=page;};
@@ -262,6 +263,10 @@ class Atlas : Form {
                             full=false;
                             Bounds=savedBounds;WindowState=previous;
                         }
+                    }
+                    if(op=="release"&&!development&&!test){
+                        result=await ReleaseUpdate.Run(m[1]);
+                        if(result=="ready"){Close();return;}
                     }
                     if(op=="github-sync"){
                         if(development)throw new Exception("GitHub sync disabled in DEV");

@@ -1,0 +1,36 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and test Windows x64
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -cne $env:GITHUB_REF_NAME) { throw 'Tag must match package.json' }
+          npm install --ignore-scripts --no-audit
+          if ($LASTEXITCODE) { throw 'npm install failed' }
+          nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -OutputDirectory sdk -ExcludeVersion -NonInteractive
+          if ($LASTEXITCODE) { throw 'WebView2 SDK install failed' }
+          $env:ATLAS_WEBVIEW_SDK=(New-Item -ItemType Directory webview).FullName
+          Copy-Item sdk/Microsoft.Web.WebView2/lib/net462/Microsoft.Web.WebView2.Core.dll, sdk/Microsoft.Web.WebView2/lib/net462/Microsoft.Web.WebView2.WinForms.dll, sdk/Microsoft.Web.WebView2/runtimes/win-x64/native/WebView2Loader.dll $env:ATLAS_WEBVIEW_SDK
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1
+          if ($LASTEXITCODE) { throw 'Windows build failed' }
+          npm test
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+          ./scripts/storage-test.ps1
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1
+          if ($LASTEXITCODE) { throw "Packaging failed" }
+      - name: Publish Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$env:GITHUB_REF_NAME" ./dist-release/Atlas-Windows-x64.zip --verify-tag --generate-notes

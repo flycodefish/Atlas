@@ -1224,3 +1224,9 @@ canvas.netMap{position:relative;inset:auto;pointer-events:auto}
 .githubWelcome label{display:block;margin:20px 0}
 .githubWelcome [role=status]{overflow-wrap:anywhere;margin:18px 0}
 .hero .restoreGit{margin:6px 0 6px 10px}
+.appearance .releasePanel{margin-top:28px;border-top:1px solid var(--edge);padding-top:22px}
+#releaseNotice:not(:empty){position:fixed;right:24px;bottom:24px;z-index:99;width:min(370px,88vw);border:1px solid var(--edge);border-radius:16px;color:var(--ink);background:var(--surface);padding:20px;box-shadow:0 12px 48px #0002}
+#releaseNotice h2{font-size:18px;margin:0}
+.releasePanel details p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:28vh;overflow:auto}
+.releasePanel .row{margin-top:14px;flex-wrap:wrap}
+#releaseNotice button.primary{background:var(--accent);color:var(--surface);border-radius:8px}
