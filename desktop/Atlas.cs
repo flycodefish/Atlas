@@ -124,18 +124,47 @@ class Atlas : Form {
         };
         FormClosed+=(s,e)=>{tray.Visible=false;tray.Dispose();menu.Dispose();};
     }
+    static bool ClaimInstance(System.Threading.Mutex gate,System.Threading.EventWaitHandle wake){
+        try{if(gate.WaitOne(0))return true;}
+        catch(System.Threading.AbandonedMutexException){return true;}
+        wake.Set();
+        return false;
+    }
+    static void RunWindow(System.Threading.EventWaitHandle wake){
+        Directory.CreateDirectory(home);
+        dataDir=DataDir(home);
+        using(var workspace=new Workspace(dataDir))
+        using(var window=new Atlas(workspace)){
+            System.Threading.RegisteredWaitHandle listener=null;
+            if(!test)window.Shown+=(s,e)=>{
+                listener=System.Threading.ThreadPool.RegisterWaitForSingleObject(wake,(state,timeout)=>{
+                    try{
+                        window.BeginInvoke((Action)(()=>{
+                            if(!window.IsDisposed&&!window.exiting)window.RestoreWindow();
+                        }));
+                    }catch(InvalidOperationException){ /* Window closed while activation was queued. */ }
+                },null,System.Threading.Timeout.Infinite,false);
+            };
+            try{Application.Run(window);}
+            finally{if(listener!=null)listener.Unregister(null);}
+        }
+        if(moveTo!=null){
+            try{Migrate(home,dataDir,moveTo);}
+            catch(Exception error){MessageBox.Show("迁移失败，继续使用原数据库。"+error.Message,"Atlas");}
+        }
+    }
     [STAThread] static void Main(){
         SetProcessDPIAware();
         ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
         try{
-            Directory.CreateDirectory(home);
-            dataDir=DataDir(home);
-            using(var workspace=new Workspace(dataDir))
-                Application.Run(new Atlas(workspace));
-            if(moveTo!=null){
-                try{Migrate(home,dataDir,moveTo);}
-                catch(Exception error){MessageBox.Show("迁移失败，继续使用原数据库。"+error.Message,"Atlas");}
+            if(test){RunWindow(null);return;}
+            string id=@"Local\AtlasResearch."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value+(development?".Dev":".Stable");
+            using(var wake=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,id+".Show"))
+            using(var gate=new System.Threading.Mutex(false,id+".Lock")){
+                if(!ClaimInstance(gate,wake))return;
+                try{RunWindow(wake);}
+                finally{gate.ReleaseMutex();}
             }
             if(restart)System.Diagnostics.Process.Start(Application.ExecutablePath,development?"--dev":"");
         }catch(Exception ex){
