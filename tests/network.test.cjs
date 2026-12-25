@@ -1,0 +1,46 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
+const c={structuredClone,crypto}
+for(const f of ['library','workspace','teams','scholars'])vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'..','src',f+'.js'),'utf8'),c)
+const path=['R','FL']
+const papers=['Li Wu','Li Wu','Lee X','Lee X','Wu X Li Lee'].map((names,i)=>({title:'T'+i,doi:'10.1/'+i,rank:'核心',paths:[path],authors:names.split(' '),year:2020+i}))
+const state=c.teamData({step:5,path,topics:[path],papers,blocked:[]})
+const g=c.scholars(papers)
+const team=c.newTeam(g,['name:li','name:wu'])
+team.follow=true
+team.roles.push({id:'name:li',name:'Li',role:'教师',source:'manual'})
+state.teams=[team];state.teamNotes=[{team:'test',key:team.key,source:'manual',note:'note',date:'today'}]
+const split=c.identityUpdate(state,'name:li',{mode:'split',keys:['10.1/0'],name:'Li A'})
+assert.equal(c.scholars(split.next.papers).people.size,5)
+assert.equal(papers[0].identityEdits,undefined)
+const corrected=c.identityUpdate(split.next,split.id,{mode:'org',keys:['10.1/0'],orgs:'Example A;Example B'})
+assert.equal(c.scholars(corrected.next.papers).people.get(split.id).institutions.size,2)
+assert.throws(()=>c.identityUpdate(state,'name:li',{mode:'merge',target:'name:wu'}))
+const merged=c.identityUpdate(split.next,'name:li',{mode:'merge',target:split.id})
+const saved=c.unpack(c.portable(c.teamData(merged.next)))
+assert(saved.teams[0].follow)
+assert(saved.teams[0].history.length>0)
+assert.equal(saved.teams[0].roles[0].id,split.id)
+assert.equal(saved.teamNotes[0].key,saved.teams[0].key)
+assert.equal(c.scholars(saved.papers).people.get(split.id).records.length,3)
+const people=c.academicNetwork(g,'学者',[],2020,2021)
+assert.equal(people.links.length,1)
+assert.equal(people.links[0].records.length,2)
+assert.equal(c.academicNetwork(g,'团队').links.length,1)
+assert.equal(c.academicNetwork(c.scholars(corrected.next.papers),'机构').links.length,0)
+const layout=c.networkLayout(c.academicNetwork(g,'学者'),'name:li')
+for(let i=0;i<200;i++)c.stepNetwork(layout)
+assert(layout.nodes.every(n=>Number.isFinite(n.x+n.y)))
+assert.equal(c.interestEvidence(g.works,[path,path]).hits,5)
+assert.equal(c.scholars([{...papers[0],authors:['Li','Li']}]).people.size,2)
+console.log('PASS identity split/merge, roles, notes, migration, networks, dates and layout')
+
+const large=c.academicNetwork(c.scholars(Array.from({length:1136},(_,i)=>({...papers[0],doi:'10.1234/'+i,title:'Work '+i,authors:['Hub','Peer '+i]}))),'学者')
+for(const focus of ['',large.ranking[0].id]){
+ const map=c.networkLayout(large,focus)
+ assert.equal(map.nodes.length,1137)
+ assert.equal(map.links.length,1136)
+ c.relaxNetwork(map,null,1)
+ const visit=c.networkGrid(map.nodes),last=map.nodes.at(-1),matches=[]
+ visit(last.x-1,last.y-1,2,2,n=>matches.push(n))
+ assert(matches.includes(last))
+}

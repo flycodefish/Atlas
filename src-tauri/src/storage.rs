@@ -13,7 +13,7 @@ pub fn run(dir:&Path,op:&str,data:&str,state:&Store)->Result<String,String>{
     let tx=db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(msg)?;
     let version:i64=tx.query_row("PRAGMA user_version",[],|r|r.get(0)).map_err(msg)?;
     match version {
-        0|1|2=>tx.execute_batch(include_str!("../../schema.sql")).map_err(msg)?,
+        0|1|2=>tx.execute_batch(include_str!("../../database/schema.sql")).map_err(msg)?,
         3=>{},
         _=>return Err("Unsupported Atlas database version".into()),
     }
