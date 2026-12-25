@@ -1,6 +1,17 @@
 const gitSyncKey='atlas.github.sync.1'
 let gitSyncRunning=false
-function GithubSyncPanel(){
+function openGithubRestore(){
+ const dialog=document.createElement('dialog')
+ dialog.className='paperPanel githubWelcome'
+ dialog.setAttribute('aria-label','从 GitHub 恢复')
+ document.body.append(dialog)
+ dialog.oncancel=e=>{if(gitSyncRunning)e.preventDefault()}
+ dialog.onclose=()=>{ReactDOM.unmountComponentAtNode(dialog);dialog.remove()}
+ ReactDOM.render(<GithubSyncPanel welcome={dialog}/>,dialog)
+ bindDrawer(dialog)
+ dialog.showModal()
+}
+function GithubSyncPanel({welcome}:{welcome?:HTMLDialogElement}={}){
  const [cfg,setCfg]=React.useState(()=>JSON.parse(localStorage.getItem(gitSyncKey)||'{}'))
  const [repo,setRepo]=React.useState(cfg.repo||'')
  const [device,setDevice]=React.useState(cfg.device||'我的电脑')
@@ -30,6 +41,24 @@ function GithubSyncPanel(){
   if(gitSyncRunning)return
   gitSyncRunning=true;lock(true);status('正在处理…')
   try{await fn()}catch(e){status(String(e))}finally{gitSyncRunning=false;lock(false)}
+ }
+ async function pull(){
+  if(s.step!==0||pendingWrite)throw Error('请返回首次启动页后重试')
+  const connection=cfg.id?cfg:JSON.parse(await call('connect',{repo:repo.trim(),token:token.current!.value.trim()}))
+  if(token.current)token.current.value=''
+  remember({...connection,device})
+  const remote=JSON.parse(await call('read',{id:connection.id}))
+  if(!remote)throw Error('未找到 workspace.atlas。请先在原电脑同步，并检查令牌的 Contents 读取权限。')
+  const next=syncRestore(structuredClone(s),unpack(remote.raw))
+  const payload=snapshotData(next)
+  const base=await syncFingerprint(syncPayload(next))
+  const cloud=await syncFingerprint(syncPayload(JSON.parse(remote.raw).data))
+  if(s.step!==0||pendingWrite)throw Error('本机工作空间已变化，请重新打开')
+  pendingWrite=send('sync-restore',payload)
+  try{
+   await pendingWrite
+   try{remember({...connection,device,base,cloud,at:Date.now()})}finally{location.reload()}
+  }finally{pendingWrite=null}
  }
  async function connect(){
   const info=JSON.parse(await call('connect',{repo:repo.trim(),token:token.current!.value.trim()}))
@@ -86,6 +115,16 @@ function GithubSyncPanel(){
   if(window.confirm('恢复到本机？当前工作空间将保留一次回退，云端保持原样。'))await applyRemote(raw,local,base)
   else status('已取消恢复')
  }
+ if(welcome)return <><header>从 GitHub 恢复<span className="space"/><button disabled={busy} onClick={()=>welcome.close()}>×</button></header>
+ <section><fieldset disabled={busy}><h2>继续已有的科研地图</h2>
+ <p>直接下载私有仓库中的工作空间，跳过新手设置。AI 密钥和搜索密钥需在本机单独配置。</p>
+ {cfg.id?<p>{cfg.repo} <button onClick={()=>run(async()=>{await call('disconnect');remember({});status('')})}>更换连接</button></p>:<>
+ <label>私有仓库<input autoFocus placeholder="用户名/Atlas-Data" value={repo} onChange={e=>setRepo(e.target.value)}/></label>
+ <label>GitHub 令牌<input type="password" ref={token} autoComplete="off"/></label>
+ <small>使用仅授权此仓库的细粒度令牌。后续同步需要 Contents 读写权限。连接将加密保存在本机。</small></>}
+ <p role="status">{busy?'正在下载并核对工作空间…':msg.startsWith('仅手动')?'':msg}</p>
+ <button className="primary" onClick={()=>run(pull)}>恢复并进入 Atlas</button>
+ <button className="flat" onClick={()=>welcome.close()}>返回</button></fieldset></section></>
  return <div className="githubSync"><h2>GitHub 手动同步</h2>
  <fieldset disabled={busy}>
  {!cfg.id?<><small>请先创建专用私有仓库。使用仅授权该仓库、Contents 可读写的 GitHub 细粒度令牌。令牌由 Windows 加密保存。</small>

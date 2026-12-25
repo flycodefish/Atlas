@@ -1218,3 +1218,9 @@ canvas.netMap{position:relative;inset:auto;pointer-events:auto}
 .githubSync fieldset{border:0;padding:0;margin:0;min-width:0;overflow-wrap:anywhere}.githubSync .row{flex-wrap:wrap;gap:8px}.githubSync [role=status]{color:var(--accent)}
 
 .devBadge{background:#ffc757;color:#312045;font:700 11px/1.6 Consolas;padding:1px 7px;border-radius:6px;letter-spacing:1px}
+.appearance .githubSync{margin-top:32px;padding-top:24px;border-top:1px solid var(--edge)}
+.appearance .githubSync h2{margin-top:0}
+.githubWelcome fieldset{min-width:0;border:0;padding:0;margin:0}
+.githubWelcome label{display:block;margin:20px 0}
+.githubWelcome [role=status]{overflow-wrap:anywhere;margin:18px 0}
+.hero .restoreGit{margin:6px 0 6px 10px}

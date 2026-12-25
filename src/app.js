@@ -65,7 +65,7 @@ function stars(){return s.topics.map(p=>btn(p.at(-1)+' ×',()=>follow(p),'active
 function step(n){s.step=n;save();render()}
 function setup(){
  let n=s.step
- if(!n)return '<div class="intro"><header>'+brand+'<small>本地工作空间　 /　 01</small></header><section class="hero"><div class="eyebrow">ATLAS　 /　 RESEARCH EXPLORER</div><h1>看见研究全貌，<br><em>找到下一个问题。</em></h1><p>沿着研究问题，串起论文、方法与团队。<br>从你关心的领域，开始绘制自己的科研地图。</p>'+btn('开始探索　　 →',()=>step(1),'primary')+btn('恢复工作空间',chooseSpace,'flat')+'</section><footer><span>◉　个人档案保存在本机</span><span>ATLAS　 /　 0.3</span></footer></div>'
+ if(!n)return '<div class="intro"><header>'+brand+'<small>本地工作空间　 /　 01</small></header><section class="hero"><div class="eyebrow">ATLAS　 /　 RESEARCH EXPLORER</div><h1>看见研究全貌，<br><em>找到下一个问题。</em></h1><p>沿着研究问题，串起论文、方法与团队。<br>从你关心的领域，开始绘制自己的科研地图。</p>'+btn('开始探索　　 →',()=>step(1),'primary')+(window.atlasDev||window.__TAURI__?'':btn('从 GitHub 恢复',openGithubRestore,'restoreGit'))+btn('从本地恢复',chooseSpace,'flat')+'</section><footer><span>◉　个人档案保存在本机</span><span>ATLAS　 /　 0.3</span></footer></div>'
  let body='',title=['','从认识你开始','你想探索什么？','连接 AI 助手','确认你的地图'][n]
  if(n===1)body='<p>这些信息可跳过，也可以稍后在设置里修改。</p>'+profile()
  if(n===3)body=api()

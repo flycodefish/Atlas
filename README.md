@@ -66,3 +66,6 @@ npm install
 ```
 
 开发目录使用独立的 bin 和 dist。开发构建中的所有入口都固定使用 %LOCALAPPDATA%/AtlasResearch-Dev。普通 Windows 程序也支持 --dev 参数。稳定版使用 %LOCALAPPDATA%/AtlasResearch。开发版禁用 GitHub 同步，可在设置中从稳定版只读复制科研数据。复制后在开发版内的后续修改互相独立。合并代码后需在稳定目录重新构建才会更新稳定程序。
+
+新电脑首次启动时，可直接选择「从 GitHub 恢复」，输入私有仓库名及令牌。恢复仅下载工作空间，成功后跳过引导。AI 和搜索密钥仍需在新设备单独设置。
+
