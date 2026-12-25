@@ -21,3 +21,4 @@ workspace.json
 *.key
 *.WebView2/
 view/
+.atlas-dev

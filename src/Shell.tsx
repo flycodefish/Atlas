@@ -23,7 +23,7 @@ function applyTheme(){
  root.style.setProperty('--tempo',String(1/prefsUI.speed))
  wakeSky()
 }
-function Logo(){return <span dangerouslySetInnerHTML={{__html:brand}}/>}
+function Logo(){return <><span dangerouslySetInnerHTML={{__html:brand}}/>{(window as any).atlasDev&&<strong className="devBadge">DEV</strong>}</>}
 const chromePaths:Record<string,string>={
  今日:'M4 4h16v16H4z M8 8h3v4H8z M15 8h2m-2 4h2M8 16h9',
  探索:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z M16 8l-2.5 5.5L8 16l2.5-5.5Z',

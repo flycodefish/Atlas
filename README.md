@@ -52,3 +52,17 @@ npm test
 3. 另一台电脑完成初始引导后连接同一私有仓库，点击立即同步。若已填写个人资料或选择方向，请核对后选择云端版。离开设备前同步一次，换设备后再同步一次。
 4. 数据以明文 workspace.atlas 保存到默认分支。同步范围与导出工作空间一致。API 配置、日志、新闻缓存、附件留在本机。双端冲突时可选择一个完整版本，无法逐条合并。下载前保留一次本地回退。
 5. 历史版本列出最近 30 次文件提交。恢复只修改本机，再次同步才会更新云端。断开连接会删除本机同步令牌，仓库历史仍会保留。
+
+## 同机开发（Windows）
+
+日常使用稳定目录中的 bin/Atlas.Desktop.exe。在稳定仓库第一次创建独立开发目录时运行以下命令，已有 develop 分支时去掉 -b。
+
+```powershell
+git worktree add -b develop ../Atlas-Dev
+cd ../Atlas-Dev
+npm install
+./scripts/build.ps1 -Dev
+./scripts/dev-shortcut.ps1
+```
+
+开发目录使用独立的 bin 和 dist。开发构建中的所有入口都固定使用 %LOCALAPPDATA%/AtlasResearch-Dev。普通 Windows 程序也支持 --dev 参数。稳定版使用 %LOCALAPPDATA%/AtlasResearch。开发版禁用 GitHub 同步，可在设置中从稳定版只读复制科研数据。复制后在开发版内的后续修改互相独立。合并代码后需在稳定目录重新构建才会更新稳定程序。

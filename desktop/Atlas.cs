@@ -13,7 +13,13 @@ using System.Web.Script.Serialization;
 class Atlas : Form {
     bool syncingReload;
     static bool test=Environment.GetCommandLineArgs().Length>1 && Environment.GetCommandLineArgs()[1]=="--test";
-    static string home=test?Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test"):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AtlasResearch");
+#if ATLAS_DEV
+    static readonly bool development=true;
+#else
+    static readonly bool development=Array.IndexOf(Environment.GetCommandLineArgs(),"--dev")>=0;
+#endif
+    static readonly string stableHome=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AtlasResearch");
+    static string home=test?Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"test"):development?stableHome+"-Dev":stableHome;
     static string page=new Uri(Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"../dist/index.html"))).AbsoluteUri;
     static JavaScriptSerializer json=new JavaScriptSerializer {MaxJsonLength=16000000};
     FormWindowState previous;
@@ -56,7 +62,7 @@ class Atlas : Form {
         // Read only the settings column before the first native paint.
         var theme=storage.Query("SELECT json_extract(settings,'$.appearance.theme') FROM workspace");
         BackColor=System.Drawing.ColorTranslator.FromHtml(theme=="paper"?"#f6f8f6":"#050c1a");
-        Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);FormBorderStyle=FormBorderStyle.None;Text="Atlas   /   知域"; Width=1200; Height=810;
+        Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);FormBorderStyle=FormBorderStyle.None;Text=development?"Atlas DEV":"Atlas   /   知域"; Width=1200; Height=810;
         MinimumSize=new System.Drawing.Size(780,580);
         if(!test)WindowState=FormWindowState.Maximized;else Size=new System.Drawing.Size(1780,1120);
         if(test){Opacity=0;ShowInTaskbar=false;}
@@ -174,6 +180,7 @@ class Atlas : Form {
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(home,"view"));
             await view.EnsureCoreWebView2Async(env);
             var core=view.CoreWebView2;
+            if(development)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasDev=true");
             core.Settings.AreBrowserAcceleratorKeysEnabled=false;
             core.NavigationStarting+=(s,a)=>{a.Cancel=a.Uri!=page;};
             core.NewWindowRequested+=(s,a)=>{a.Handled=true;};
@@ -256,7 +263,14 @@ class Atlas : Form {
                             Bounds=savedBounds;WindowState=previous;
                         }
                     }
-                    if(op=="github-sync")result=await GithubSync.Run(home,m[1]);
+                    if(op=="github-sync"){
+                        if(development)throw new Exception("GitHub sync disabled in DEV");
+                        result=await GithubSync.Run(home,m[1]);
+                    }
+                    if(op=="stable-copy"){
+                        if(!development||test)throw new Exception("DEV only");
+                        result=Workspace.ReadSnapshot(stableHome);
+                    }
                     if(op=="load"){result=storage.Load(); syncingReload=false;}
                     if(syncingReload&&(op=="save"||op=="restore"||op=="undo"||op=="sync-restore"))throw new Exception("Reloading workspace");
                     if(op=="sync-restore"){storage.Save(m[1],true);syncingReload=true;}

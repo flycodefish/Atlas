@@ -17,6 +17,16 @@ internal sealed class Workspace : IDisposable {
     IntPtr db;
     int revision;
     readonly string legacy;
+    [DllImport(Lib)] static extern int sqlite3_open_v2(byte[] file,out IntPtr handle,int flags,IntPtr vfs);
+    private Workspace(){legacy=null;}
+    internal static string ReadSnapshot(string directory){
+        using(var source=new Workspace()){
+            // SQLITE_OPEN_READONLY: never initialize, migrate or save the stable database.
+            var file=Encoding.UTF8.GetBytes(Path.Combine(directory,"atlas.db")+"\0");
+            source.Check(sqlite3_open_v2(file,out source.db,1,IntPtr.Zero));
+            return source.Query("SELECT payload FROM current_workspace");
+        }
+    }
     internal Workspace(string home){
         legacy=Path.Combine(home,"workspace.json");
         try{

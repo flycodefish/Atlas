@@ -55,6 +55,19 @@ class StorageTests {
     using(var db=new Workspace(dir)){
         Assert(db.Query("PRAGMA user_version")=="3"&&db.Load().Contains("Li"),"v2 migration");
     }
+    using(var source=new Workspace(dir)){
+        var before=source.Load();
+        var revision=source.Query("SELECT revision FROM workspace");
+        var devDir=Directory.CreateDirectory(Path.Combine(dir,"dev")).FullName;
+        using(var dev=new Workspace(devDir)){
+            dev.Save(Workspace.ReadSnapshot(dir),true);
+            Assert(dev.Load()==before,"read-only snapshot");
+            dev.Save(before.Replace("Li","DevOnly"),false);
+            Assert(dev.Load()!=before&&source.Load()==before,"isolated workspaces");
+            Assert(source.Query("SELECT revision FROM workspace")==revision,"stable untouched");
+        }
+        File.Delete(Path.Combine(devDir,"atlas.db"));Directory.Delete(devDir);
+    }
     Console.WriteLine("PASS SQLite");
     File.Delete(old);File.Delete(Path.Combine(dir,"atlas.db"));Directory.Delete(dir);
  }

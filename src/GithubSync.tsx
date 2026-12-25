@@ -9,6 +9,18 @@ function GithubSyncPanel(){
  const [busy,lock]=React.useState(false)
  const [conflict,choose]=React.useState<any>(null)
  const [history,versions]=React.useState<any[]>([])
+ if((window as any).atlasDev)return <div><h2>开发版 · 独立工作空间</h2>
+ <p>GitHub 同步已停用。复制会替换开发版科研数据，并保留一次本地回退。稳定版密钥不会复制。</p>
+ <button disabled={busy} onClick={()=>run(async()=>{
+  const raw=await send('stable-copy')
+  if(!raw)throw Error('稳定版暂无数据')
+  const copy=unpack(portable(JSON.parse(raw)))
+  if(!confirm('将稳定版的 '+copy.papers.length+' 篇文献及研究记录复制到开发版，替换当前开发数据？')){status('已取消');return}
+  if(pendingWrite)throw Error('请等待当前保存完成')
+  pendingWrite=send('sync-restore',snapshotData(syncRestore(structuredClone(s),copy)))
+  try{await pendingWrite;location.reload()}finally{pendingWrite=null}
+ })}>从稳定版复制科研数据</button>
+ <p role="status">{busy?'正在复制…':msg.startsWith('仅手动')?'':msg}</p></div>
  if((window as any).__TAURI__)return null
  const call=(action:string,fields={})=>send('github-sync',JSON.stringify({id:cfg.id,action,...fields}))
  function remember(next:any){
