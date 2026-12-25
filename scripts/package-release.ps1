@@ -15,5 +15,5 @@ Copy-Item dist "$folder/dist" -Recurse
 New-Item -ItemType Directory -Force dist-release | Out-Null
 Compress-Archive -Path "$folder/bin","$folder/dist" -DestinationPath dist-release/Atlas-Windows-x64.zip -Force
 Remove-Item -LiteralPath $folder.FullName -Recurse -Force
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /target:winexe /win32icon:src-tauri\icons\icon.ico /resource:dist-release\Atlas-Windows-x64.zip,stable.zip /r:System.IO.Compression.dll /r:Microsoft.CSharp.dll /out:dist-release\Atlas-Setup-x64.exe scripts\Setup.cs
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /target:winexe /win32icon:src-tauri\icons\icon.ico /resource:dist-release\Atlas-Windows-x64.zip,stable.zip /r:System.IO.Compression.dll /r:Microsoft.CSharp.dll /out:dist-release\Atlas-Setup-x64.exe scripts\Setup.cs bin\Version.cs
 if ($LASTEXITCODE) { throw 'Installer build failed' }
