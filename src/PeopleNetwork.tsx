@@ -27,7 +27,7 @@ function IdentityEditor({id,done,dialog}:any){
  return <><header>核对身份与机构<span className="space"/><button disabled={busy} onClick={()=>dialog.close()}>×</button></header>
  <section><fieldset disabled={busy}><small>{person.id}</small><h2>{person.name}</h2>
  <p>全部方向 · {signatures.length} 条署名。机构来自各篇发表记录，不代表当前任职。校正仅保存在本机，原署名保留。</p>
- {Object.entries({split:'拆分同名',merge:'合并别名',org:'校正机构'}).map(([k,v])=><button key={k} className={mode===k?'active':''} onClick={()=>{action(k);status('')}}>{v}</button>)}
+ <div className="matrixTabs">{Object.entries({split:'拆分同名',merge:'合并别名',org:'校正机构'}).map(([k,v])=><button key={k} aria-pressed={mode===k} className={mode===k?'active':''} onClick={()=>{action(k);status('')}}>{v}</button>)}</div>
  {mode==='merge'?<>
  <input placeholder="查找要保留的姓名、机构或 ID" value={term} onChange={e=>{search(e.target.value);pick('')}}/>
  <select value={target} onChange={e=>pick(e.target.value)}><option value="">选择合并目标 · 处理以下全部署名</option>

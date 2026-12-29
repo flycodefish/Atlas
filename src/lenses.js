@@ -74,17 +74,20 @@ function mountLenses(g){
  installLinks(g)
  const u=$('#universe')
  u.classList.add('research')
- u.insertAdjacentHTML('beforeend','<div id="lensbar"><div id="camera"><button data-camera="local">聚焦</button><button data-camera="all">全局</button></div><div id="views"><button data-view="field">领域</button><button data-view="problem">问题</button><button data-view="method">技术路线</button><button data-view="paper">文献</button><button data-view="author">学者</button></div></div><div id="clock"><select aria-label="时间依据"><option value="pub">发表时间</option><option value="added">收录时间</option></select><select id="since" aria-label="起始时间" title="选择起始时间"></select><button id="play" title="播放时间线">▶</button><div class="timeRail"><div id="volume"></div><input type="range" min="0" step="1" aria-label="截至时间"></div><output></output><button id="allTime">全部</button></div><div id="pager"></div><div id="personalTools"></div>')
+ u.insertAdjacentHTML('beforeend','<div id="lensbar"><div id="camera"><button data-camera="local">聚焦</button><button data-camera="all">全局</button></div><div id="views"><button data-view="field">领域</button><button data-view="problem">问题</button><button data-view="method">技术路线</button><button data-matrix="true">交叉分析</button></div></div><div id="clock"><select aria-label="时间依据"><option value="pub">发表时间</option><option value="added">收录时间</option></select><select id="since" aria-label="起始时间" title="选择起始时间"></select><button id="play" title="播放时间线">▶</button><div class="timeRail"><div id="volume"></div><input type="range" min="0" step="1" aria-label="截至时间"></div><output></output><button id="allTime">全部</button></div><div id="pager"></div><div id="personalTools"></div>')
  $('#lensbar').onclick=e=>{
+  if(e.target.dataset.matrix)return openCross(g,true)
   const {camera,view}=e.target.dataset
+  if(!camera&&!view||camera&&g.global===(camera==='all')||view===g.lens)return
+  if(view)g.beforeMatch=null
   g.anchor='';g.example=null
-  if(!camera&&!view)return
+  if(camera){g.labelGroup='';g.matchFilter=''}
   if(camera)g.global=camera==='all'
-  if(view){g.lens=view;if(view!=='field')g.personal=false}
+  if(view){g.flatLabels=false;g.labelGroup='';g.lens=view;if(view!=='field')g.personal=false}
   stopClock(g);g.offset=0;closeDrawer();g.fit=null;g.refit=true;g.reset();focusTree()
  }
  $('#clock select').onchange=e=>{g.clock=e.target.value;setTime(0)}
- function setTime(t,since=0){stopClock(g);g.since=since;g.until=t;g.refit=true;g.offset=0;focusTree()}
+ function setTime(t,since=0){stopClock(g);g.since=since;g.until=t;g.profilePage=0;g.refit=true;g.offset=0;focusTree()}
  $('#since').onchange=e=>{
   const start=Number(e.target.value)
   setTime(g.until&&start>g.until?start:g.until,start)
@@ -112,7 +115,7 @@ function syncClock(g){
  const key=options.join(',')
  if(start.dataset.key!==key){
   start.dataset.key=key
-  start.innerHTML='<option value="0">起始不限</option>'+options.map(y=>'<option value="'+y+'">从 '+stampLabel(y)+'</option>').join('')
+  start.innerHTML='<option value="0">起始不限</option>'+options.map(y=>'<option value="'+y+'">'+atlasLocale.t('从')+' '+stampLabel(y)+'</option>').join('')
  }
  start.value=String(g.since||0)
  start.disabled=!options.length
@@ -131,11 +134,13 @@ function syncClock(g){
   return '<i title="'+label+'" style="height:'+Math.max(2,Math.round(15*count/(peak*stride)))+'px;opacity:'+(group.some(v=>v>=g.since&&(!g.until||v<=g.until))?1:.2)+'"></i>'
  }).join('')
  $('#play').disabled=years.filter(y=>y>=g.since).length<2
+ $('#back').title=(g.lens==='match'?(g.matchFilter?'返回全部匹配':'退出方向匹配'):g.labelGroup?'返回全部分组':g.global?'返回聚焦':s.path.length>1?'返回上级方向':g.lens==='field'?'复位地图':'返回领域')+' · Alt + ←'
+ $('#play').title=g.play?'暂停时间线':'播放时间线'
  $('#play').textContent=g.play?'Ⅱ':'▶'
  $('#clock output').textContent=g.until?'至 '+stampLabel(g.until):g.since?'至最新':'全部'
  $('#clock').title=years.length?'选择起点，拖动滑块设置截止时间，包含首尾。未标时间的 '+unknown+' 篇仅计入全部。':'当前范围没有可用的时间记录'
  $('#allTime').hidden=!g.until&&!g.since
- for(const b of document.querySelectorAll('#lensbar button'))b.setAttribute('aria-pressed',String(b.dataset.view?b.dataset.view===g.lens:b.dataset.camera===(g.global?'all':'local')))
+ for(const b of document.querySelectorAll('#lensbar [data-view],#lensbar [data-camera]'))b.setAttribute('aria-pressed',String(b.dataset.view?b.dataset.view===g.lens:b.dataset.camera===(g.global?'all':'local')))
 }
 function explorerProfile(g){
  const {items,graph,unknown,root}=g.index
@@ -150,18 +155,20 @@ function explorerProfile(g){
  const groups=items.length?recurringGroups(graph).groups:[]
  const papers=items.slice().sort((a,b)=>['核心','重要','相关'].indexOf(a.rank)-['核心','重要','相关'].indexOf(b.rank)||paperYear(b)-paperYear(a))
  const name=root.at(-1)
- const graphLink=a=>btn(a.name+' · '+a.records.length,()=>visitScholar(a.id))
+ const pages=Math.ceil(papers.length/8)
+ const page=Math.max(0,Math.min(g.profilePage||0,pages-1))
+ function turn(n){g.profilePage=n;focusTree();document.querySelector('#drawer #profilePapers')?.scrollIntoView({block:'start'})}
+ const graphLink=a=>btn(a.name+' · '+a.records.length,()=>openDossier(a.id))
  const openGroup=t=>btn(t.ids.map(id=>graph.people.get(id).name).join(' · ')+'　'+t.records.length+' 篇',()=>openTeam(t.ids))
- const icon=(label,d,run)=>'<button type="button" data-i="'+(actions.push(run)-1)+'" aria-label="'+label+'" title="'+label+'"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg></button>'
  const intro='<div class="profileActions">'+
-  icon('地图管理','M9 3h6v5H9z M12 8v4 M5 16v-4h14v4 M2 16h6v5H2z M16 16h6v5h-6z',()=>openMapEditor(g,root,undefined,true))+
-  icon(items.length?'整理已收录文献':'从 Zotero 导入','M3 10V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v1 M3 10h18a1 1 0 0 1 1 1l-2 8a2 2 0 0 1-2 1H6a2 2 0 0 1-2-1l-2-8a1 1 0 0 1 1-1Z',()=>{closeDrawer();s.path=root;tab='导入';save();render()})+'</div>'
+  btn('地图管理',()=>openMapEditor(g,root,undefined,true))+
+  btn('添加文献',()=>{closeDrawer();startBranchImport(root)})+'</div>'
  const stat='<div class="eyebrow">LOCAL PROFILE　 /　'+timeScope(g)+'</div><div class="profileHeading"><h2>'+esc(name)+'</h2>'+intro+'</div><p>'+items.length+' 篇已收录　·　'+graph.ranking.length+' 个署名　·　'+groups.length+' 组重复合作</p><small>仅统计本机已确认的文献。'+unknown+' 篇缺少所选时间，只在全部时间内显示。</small>'
  const stats=items.length?'<h3>按发表年份</h3><div class="yearbars">'+hist.map(([y,n])=>'<button data-year="'+y+'">'+n+'<i style="height:'+Math.ceil(n/max*46)+'px"></i>'+y+'</button>').join('')+'</div><h3>常见发表来源</h3>'+[...venues].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([v,n])=>'<p>'+esc(v)+' · '+n+'</p>').join('')+'<h3>活跃署名</h3>'+graph.ranking.slice(0,6).map(graphLink).join('')+(groups.length?'<h3>重复合作线索</h3>'+groups.slice(0,4).map(openGroup).join(''):''):'<p>尚无匹配文献。可切换到全部时间，或导入已读文献。</p>'
  return stat+stats+branchDescription(root)+
  '<h3>探索其他方向</h3>'+custom()+s.topics.map(p=>btn(p.at(-1),()=>zoomPath(g,p))).join('')+
- '<h3>支撑文献 · 按个人评级与年份</h3><input id="query" value="'+esc(queries.get(name)||name)+'">'+btn('检索 Crossref ↗',()=>search($('#query').value,root),'primary')+
- (items.length?btn('导出 .bib',()=>send('bib',bib(items)))+papers.slice(0,g.limit).map(paper).join('')+(papers.length>g.limit?btn('加载更多',()=>{g.limit+=30;focusTree()}):''):'')
+ '<h3 id="profilePapers">支撑文献 · 按个人评级与年份</h3><input id="query" value="'+esc(queries.get(name)||name)+'">'+btn('检索 Crossref ↗',()=>search($('#query').value,root),'primary')+
+ (items.length?btn('导出 .bib',()=>send('bib',bib(items)))+papers.slice(page*8,page*8+8).map(paper).join('')+(pages>1?'<div class="row intakePager">'+(page?btn('上一页',()=>turn(page-1)):'')+'<span>第 '+(page+1)+' / '+pages+' 页</span>'+(page+1<pages?btn('下一页',()=>turn(page+1)):'')+'</div>':''):'')
 }
 function visitScholar(id){
  windowTopic=scene.global?[]:s.path.slice()
@@ -295,7 +302,6 @@ function drawResearch(g,place,w,h){
   n.b.ondblclick=()=>{clearTimeout(g.fieldClick);if(scene===g&&!g.personal)openResearch(g,path)}
   return n
  }
- setupLinks(g)
  if(g.lens==='match'){drawMatches(g,node,paginate,w,mid,top,bottom);return}
  if(['problem','method'].includes(g.lens)){
   g.center=null
@@ -311,7 +317,7 @@ function drawResearch(g,place,w,h){
   function entity(r,i,y){
    const label=authors?r.name+' · '+r.records.length:(paperYear(r)||'—')+'　'+r.title
    const key=authors?r.id:r._id||workId(r)
-   return node([null,g.lens,key],w*(global?.46:.56),y,'entity',palette.nodes[i%6],hub,label,()=>authors?visitScholar(r.id):showPaper(r),authors?r.records.length:1,authors?0:stampOf(r,g.clock))
+   return node([null,g.lens,key],w*(global?.46:.56),y,'entity',palette.nodes[i%6],hub,label,()=>authors?openDossier(r.id):showPaper(r),authors?r.records.length:1,authors?0:stampOf(r,g.clock))
   }
   const pitch=Math.max(45,(bottom-top)/9)
   if(!global&&all.length>cap){
@@ -398,11 +404,12 @@ function prepareResearch(g,resize){
  
  syncClock(g)
  actions.length=g.base
+ setupLinks(g)
  const title=g.index.root.at(-1)
- $('#trail').innerHTML=g.global?btn('全部研究路径',()=>{zoomPath(g,s.path)},'active'):s.path.length===1?'':paths().replace('class="row"','')
+ $('#trail').innerHTML=g.global?btn('返回聚焦 · '+s.path.at(-1),()=>{document.querySelector('[data-camera=local]').click()},'active'):s.path.length===1?'':paths().replace('class="row"','')
  $('#trail').scrollLeft=9999
  const view={match:'方向匹配',field:'研究方向',problem:'研究问题',method:'技术路线',paper:'论文关联',author:'共同署名'}[g.lens]
- $('#info').innerHTML='<div class="eyebrow">'+view+'　/　'+g.index.items.length+' 篇 · '+g.index.graph.ranking.length+' 位署名</div><h2>'+esc(title)+'</h2>'+btn('方向主页 ↗',()=>openResearch(g,g.index.root))+btn('快速画像',details)+(!g.global&&s.path.length>1?btn(has()?'已关注 ✓':'＋ 关注',()=>follow(s.path)):'')
+ $('#info').innerHTML='<div class="eyebrow">'+atlasLocale.t(view)+'　/　'+g.index.items.length+' 篇 · '+g.index.graph.ranking.length+' 位署名</div><h2>'+esc(title)+'</h2>'+btn('方向主页 ↗',()=>openResearch(g,g.index.root))+btn('方向速览',details)+btn('地图管理',()=>openMapEditor(g,g.index.root))+(!g.isDemo&&exploreContext(g).papers.length?btn('询问 AI',()=>openAssistant(exploreContext(g))):'')+(!g.global&&s.path.length>1?btn(has()?'已关注':'关注',()=>follow(s.path)):'')
  const d=$('#drawer')
  if(d.classList.contains('open')){
   const offset=resize?d.scrollTop:0

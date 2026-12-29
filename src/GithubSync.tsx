@@ -132,7 +132,7 @@ function GithubSyncPanel({welcome}:{welcome?:HTMLDialogElement}={}){
  <label>GitHub 令牌<input ref={token} type="password" autoComplete="off"/></label></>:<>
  <b>{cfg.repo}</b><p>{cfg.login} · 最近同步 {cfg.at?new Date(cfg.at).toLocaleString():'暂无'}</p></>}
  <label>设备名称（显示在提交记录中）<input maxLength={40} value={device} onChange={e=>setDevice(e.target.value)}/></label>
- <p role="status">{msg}</p>
+ <p role="status">{atlasLocale.t(msg)}</p>
  {!cfg.id?<button className="primary" onClick={()=>run(connect)}>连接 GitHub</button>:<>
  <div className="row"><button className="primary" onClick={()=>run(()=>sync())}>立即同步</button>
  <button onClick={()=>run(async()=>{const rows=JSON.parse(await call('history'));versions(rows);status('最近 '+rows.length+' 个版本')})}>历史版本</button>

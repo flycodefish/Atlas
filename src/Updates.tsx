@@ -27,9 +27,9 @@ function ResearchUpdates(){
  <button className="updateLead" aria-expanded={expanded} onClick={()=>toggle(!expanded)}>
  <b>研究变化 · {unread} 未读</b>
  <span>{unread?all.find(v=>!v.row.read&&v.row.status==='待处理')?.p.title:'查看待处理线索与历史决定'}</span>
- <span>{expanded?'收起 ↑':'查看 ↓'}</span></button>
+ <span>{expanded?'收起':'查看'}</span></button>
  {expanded&&<>
- <div className="row">{['待处理','未读','历史'].map(k=><button className={k===mode?'active':'flat'} key={k} onClick={()=>{select(k);more(5)}}>{k}</button>)}</div>
+ <div className="row textNav">{['待处理','未读','历史'].map(k=><button className={k===mode?'active':'flat'} key={k} onClick={()=>{select(k);more(5)}}>{atlasLocale.t(k)}</button>)}</div>
  <small>同方向或问题词匹配仅作线索。AI 对比会发送问题标题或方向名、新论文标题和前 3000 字符摘要。采纳仅添加文献关联。</small>
  {error&&<p role="alert">{error}</p>}
  {!rows.length&&<p>暂无{mode}记录。</p>}
@@ -44,7 +44,7 @@ function ResearchUpdates(){
    <button className="paperTitle" onClick={()=>showPaper(p)}>{p.title} ↗</button>
    {row.ai&&<div className="newsInsight"><h3>AI 推断 · {row.ai.kind}</h3><p>{row.ai.text}</p><blockquote>{row.ai.quote}</blockquote></div>}
    {row.status==='待处理'&&<div className="row">
-    {researchText(p).length>=12?<button disabled={!!busy} onClick={()=>apply(event,'分析')}>{waiting?'处理中…':row.ai?'重新对比':'✦ AI 对比'}</button>:<small>摘要不足，暂不能对比</small>}
+    {researchText(p).length>=12?<button disabled={!!busy} onClick={()=>apply(event,'分析')}>{waiting?'处理中…':row.ai?'重新对比':'AI 对比'}</button>:<small>摘要不足，暂不能对比</small>}
     {entry&&<button className="primary" disabled={!!busy} onClick={()=>apply(event,'关联')}>采纳关联</button>}
     {!row.read&&<button disabled={!!busy} onClick={()=>apply(event,'已读')}>标为已读</button>}
     <button className="flat" disabled={!!busy} onClick={()=>apply(event,'忽略')}>忽略</button>

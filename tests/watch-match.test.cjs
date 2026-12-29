@@ -49,6 +49,7 @@ test('desktop scheduling resolves existing team, fetches once and avoids duplica
  const bundle=fs.readFileSync(require('node:path').join(__dirname,'..','dist/shell.js'),'utf8')
  const code=bundle.slice(bundle.indexOf('let watchRunning'),bundle.indexOf('function WatchFeed('))
  Object.assign(c,{s,tab:'学者',document:{getElementById:()=>null},Event,window:{dispatchEvent(){}},refreshBadge(){},notify(){},persistLibrary:async next=>Object.assign(s,next)})
+ c.atlasLocale=require('./helpers/zh-locale.cjs')
  vm.runInNewContext(code,c)
  c.academic=async url=>url.includes('?filter=')?{results:[work('10.1/new')]}:work(url.split('doi.org/')[1])
  await c.runWatch(true)

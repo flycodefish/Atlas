@@ -44,6 +44,7 @@ test('scheduled collection retries after outage then persists a single notificat
   localStorage:{setItem:(k,v)=>{saved=JSON.parse(v)}},s:{topics:[],path:['Test'],papers:[],step:5}}
  for(const file of ['library','detail','research','news'])vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'..','src',file+'.js'),'utf8'),ctx)
  const bundle=fs.readFileSync(require('node:path').join(__dirname,'..','dist/shell.js'),'utf8')
+ ctx.atlasLocale=require('./helpers/zh-locale.cjs')
  vm.runInNewContext(bundle.slice(bundle.indexOf('let newsTimer'),bundle.indexOf('function newsDate(')),ctx)
  const cfg={...config,pushTime:'00:00',urls:[],query:''}
  ctx.cfg=cfg

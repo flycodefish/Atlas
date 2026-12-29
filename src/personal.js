@@ -50,22 +50,30 @@ function decoratePersonal(g,n,path){
  if(record.level)text.textContent+=' · '+masteryLevels[record.level]
  if(record.entries.length)text.textContent+=' ✎'
 }
+function toggleDirectionMatch(g){
+ stopClock(g);closeDrawer()
+ if(g.lens==='match'){
+  Object.assign(g,g.beforeMatch||{lens:'field',offset:0})
+  g.beforeMatch=null
+ }else{
+  const {lens,global,personal,offset,anchor,labelGroup,flatLabels,pinned,example}=g
+  g.beforeMatch={lens,global,personal,offset,anchor,labelGroup,flatLabels,pinned,example}
+  Object.assign(g,{lens:'match',global:true,personal:false,offset:0})
+ }
+ g.matchFilter='';g.fit=null;g.refit=true;g.reset();focusTree()
+}
 function personalTools(g){
  const bar=document.getElementById('personalTools')
  bar.innerHTML=btn(g.personal?'认知图层 ✓':'认知图层',()=>{
   g.personal=!g.personal
   if(g.personal&&g.lens!=='field'){g.lens='field';g.offset=0;g.fit=null;g.reset()}
   closeDrawer();focusTree()
- },g.personal?'active':'')+btn('我的记录',()=>openNotebook(g,null))+btn('交叉探索',()=>openCross(g))+btn('方向匹配',()=>{
-  stopClock(g);closeDrawer()
-  const active=g.lens==='match'
-  if(!active)g.beforeMatch={lens:g.lens,global:g.global,personal:g.personal}
-  Object.assign(g,active?(g.beforeMatch||{lens:'field'}):{lens:'match',global:true,personal:false})
-  g.matchFilter='';g.offset=0;g.reset();focusTree()
- },g.lens==='match'?'active':'')
+ },g.personal?'active':'')+btn('我的记录',()=>openNotebook(g,null))+'<button data-search="true" title="全图搜索 · Ctrl+K">全图搜索</button>'
+ bar.querySelector('[data-search]').onclick=()=>openMapSearch(g)
  const info=document.getElementById('info')
  const path=g.index.root
  const rec=personalAt(s,path)
+
  info.insertAdjacentHTML('beforeend',btn(rec.entries.length?'笔记 · '+rec.entries.length:'写笔记',()=>openNotebook(g,path)))
  if(g.personal){
   const status=document.getElementById('hint')
@@ -74,6 +82,24 @@ function personalTools(g){
 }
 
 // Compare sibling branches. Shared papers never count again as independent author evidence.
+function compareBranches(index,left,right){
+ const sides=[left,right].map(branch=>{
+  const papers=[...branch.papers]
+  const graph=scholars(papers)
+  const labels=[...conceptIndex(papers,s.suggestions,branch.path.slice(0,1),false).nodes.values()]
+  const concepts=kind=>labels.filter(n=>n.kind===kind).map(n=>({key:n.id,label:n.name,papers:[...n.papers]}))
+  return [
+   papers.map(p=>({key:p._id||workId(p),label:p.title,papers:[p]})),
+   graph.ranking.map(a=>({key:a.id,label:a.name+(a.id.startsWith('name:')?'（同名待核实）':''),papers:a.records.map(r=>r.paper)})),
+   ...['problem','method'].map(concepts)
+  ]
+ })
+ return ['文献','学者','研究问题','技术路线'].map((name,i)=>{
+  const a=sides[0][i],b=sides[1][i],ak=new Set(a.map(x=>x.key)),bk=new Map(b.map(x=>[x.key,x]))
+  const shared=a.filter(x=>bk.has(x.key)).map(x=>({...x,papers:[...new Set([...x.papers,...bk.get(x.key).papers])]}))
+  return {name,groups:[a.filter(x=>!bk.has(x.key)),shared,b.filter(x=>!ak.has(x.key))]}
+ })
+}
 function crossRows(index,base,anchor){
  const branches=[...(index.get(base)?.children||[])].map(label=>index.get([...base,label])).filter(b=>b.papers.size)
  const left=branches.find(b=>b.key===anchor)||branches[0]

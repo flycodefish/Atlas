@@ -39,10 +39,23 @@ class Atlas : Form {
             if(code!=0)m.Result=(IntPtr)code;
         }
     }
+    FormWindowState? reportedWindowState;
+    async void ReportWindowState(bool initial){
+        if(full || IsDisposed || Disposing || view==null || view.CoreWebView2==null)return;
+        var current=WindowState;
+        if(!initial && reportedWindowState==current)return;
+        reportedWindowState=current;
+        try{
+            await view.CoreWebView2.ExecuteScriptAsync("window.atlasMaximized="+(current==FormWindowState.Maximized?"true":"false")+
+                ";window.atlasMinimized="+(current==FormWindowState.Minimized?"true":"false")+
+                ";window.dispatchEvent(new Event('atlas-window-state'));");
+        }catch(InvalidOperationException){}catch(System.Runtime.InteropServices.COMException){}
+    }
     protected override void OnResize(EventArgs e){
         base.OnResize(e);
         Padding=WindowState==FormWindowState.Normal&&!full?new Padding(6):Padding.Empty;
         if(!full)MaximizedBounds=Screen.FromControl(this).WorkingArea;
+        ReportWindowState(false);
     }
     static string dataDir,moveTo;
     static string DataDir(string profile){
@@ -86,6 +99,17 @@ class Atlas : Form {
     static bool restart;
     bool exiting;
     NotifyIcon tray;
+    bool englishUI;
+    void SetLanguage(string locale){
+        englishUI=locale=="en";
+        if(!development)Text=englishUI?"Atlas / Research Explorer":"Atlas   /   知域";
+        if(tray==null)return;
+        tray.Text=Text;
+        var items=tray.ContextMenuStrip.Items;
+        items[0].Text=englishUI?"Open Atlas":"打开 Atlas";
+        items[1].Text=englishUI?"Restart Atlas":"重启 Atlas";
+        items[3].Text=englishUI?"Quit Atlas":"退出 Atlas";
+    }
     [System.Runtime.InteropServices.DllImport("shell32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
     static extern uint ExtractIconEx(string path,int index,out IntPtr large,out IntPtr small,uint count);
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -187,9 +211,71 @@ class Atlas : Form {
         if(!test)SetupTray();
         Shown+=Init;
     }
-    static readonly HttpClient http=new HttpClient(new HttpClientHandler{
+    const int ChatSeconds=180;
+    static readonly string zoteroSetting=Path.Combine(home,"zotero-directory.txt");
+    static string ZoteroDirectory(){
+        return File.Exists(zoteroSetting)?File.ReadAllText(zoteroSetting):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Zotero");
+    }
+    static string ZoteroVersion(){
+        return File.Exists(zoteroSetting)?File.GetLastWriteTimeUtc(zoteroSetting).Ticks.ToString():"default";
+    }
+    MemoryStream intakePdf;
+    string transferId;
+    async Task<string> ReceivePdf(string input){
+        var data=json.Deserialize<string[]>(input);
+        if(data[0]=="start"){
+            if(intakePdf!=null)intakePdf.Dispose();
+            intakePdf=new MemoryStream();
+            return transferId=Guid.NewGuid().ToString("N");
+        }
+        if(intakePdf==null||data[0]!=transferId)throw new Exception("PDF 传输中断，请重新选择");
+        if(data[1]!="end"){
+            var chunk=Convert.FromBase64String(data[1]);
+            if(intakePdf.Length+chunk.Length>67108864)throw new Exception("PDF 超出 64 MB");
+            intakePdf.Write(chunk,0,chunk.Length);
+            return "";
+        }
+        var buffer=intakePdf;
+        intakePdf=null;
+        using(buffer){
+            if(buffer.Length<5||Encoding.ASCII.GetString(buffer.GetBuffer(),0,5)!="%PDF-")throw new Exception("无效的 PDF");
+            return await Task.Run(()=>{
+                var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".pdf");
+                try{
+                    using(var dest=new FileStream(file,FileMode.CreateNew,FileAccess.Write))buffer.WriteTo(dest);
+                    return PdfText(file);
+                }finally{if(File.Exists(file))File.Delete(file);}
+            });
+        }
+    }
+    static string PdfText(string path){
+        if(String.IsNullOrEmpty(path))return "";
+        if(!path.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase)||new FileInfo(path).Length>67108864)throw new Exception("请选择 64 MB 以内的 PDF");
+        string tool=null;
+        foreach(var dir in (Environment.GetEnvironmentVariable("PATH")??"").Split(';')){
+            if(!Path.IsPathRooted(dir)||dir.StartsWith(@"\\")||dir.Length<4)continue;
+            var candidate=Path.Combine(dir,"pdftotext.exe");
+            if(File.Exists(candidate)){tool=candidate;break;}
+        }
+        if(tool==null)throw new Exception("本机需要安装 pdftotext 并加入 PATH");
+        using(var proc=new System.Diagnostics.Process()){
+            proc.StartInfo=new System.Diagnostics.ProcessStartInfo(tool,"-enc UTF-8 -nopgbrk -f 1 -l 120 \""+path+"\" -"){
+                UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8,
+                WorkingDirectory=Path.GetDirectoryName(tool)};
+            proc.Start();
+            var output=proc.StandardOutput.ReadToEndAsync();
+            if(!proc.WaitForExit(20000)){proc.Kill();throw new Exception("PDF 解析超时");}
+            if(proc.ExitCode!=0)throw new Exception("无法读取 PDF，请检查文件是否加密");
+            string text=output.GetAwaiter().GetResult();
+            return text.Substring(0,Math.Min(600000,text.Length));
+        }
+    }
+    static readonly HttpClient http=CreateClient(60), chatHttp=CreateClient(ChatSeconds);
+    static HttpClient CreateClient(int seconds){
+        return new HttpClient(new HttpClientHandler{
         AllowAutoRedirect=false,UseCookies=false,AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate
-    }){Timeout=TimeSpan.FromSeconds(60),MaxResponseContentBufferSize=4194304};
+    }){Timeout=TimeSpan.FromSeconds(seconds),MaxResponseContentBufferSize=4194304};
+    }
     internal static async Task<string> ScholarRequest(string[] args,string token,HttpClient client=null){
         if(string.IsNullOrWhiteSpace(token)||token.Length>256)throw new Exception("请先配置 SerpApi 密钥");
         bool account=args==null;
@@ -218,11 +304,16 @@ class Atlas : Form {
             }
         }catch{throw new Exception("SerpApi 连接失败或响应异常");}
     }
-    internal static async Task<string> ModelRequest(string input,HttpClient client=null){
+    internal static async Task<string> ModelRequest(string input,HttpClient client=null,Action<string> chunk=null,System.Threading.CancellationToken cancel=default(System.Threading.CancellationToken)){
         var args=json.Deserialize<string[]>(input);
         var url=new Uri(args[0],UriKind.Absolute);
         if(!(url.Scheme=="https" || (url.Scheme=="http" && (url.Host=="localhost"||url.Host=="127.0.0.1")))||
            url.UserInfo!=""||url.Query!=""||url.Fragment!="")throw new Exception("请检查 API 地址");
+        if(args[1]=="assistant-search"){
+            if(args[0]!="https://api.deepseek.com" && args[0]!="https://api.deepseek.com/v1")
+                throw new Exception("联网搜索仅支持 DeepSeek 官方地址");
+            return await DeepSeekTool("search",args[3],args[2],client);
+        }
         bool list=args[1]=="models";
         var target=new Uri(url.AbsoluteUri.TrimEnd('/')+(list?"/models":"/chat/completions"));
         using(var req=new HttpRequestMessage(list?HttpMethod.Get:HttpMethod.Post,target)){
@@ -230,11 +321,33 @@ class Atlas : Form {
             if(args[2].Length>0)req.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",args[2]);
             if(!list)req.Content=new StringContent(args[3],Encoding.UTF8,"application/json");
             try{
-                using(var res=await (client??http).SendAsync(req).ConfigureAwait(false)){
+                var mode=chunk==null?HttpCompletionOption.ResponseContentRead:HttpCompletionOption.ResponseHeadersRead;
+                using(var res=await (client??(list||chunk!=null?http:chatHttp)).SendAsync(req,mode,cancel))
+                using(cancel.Register(()=>res.Dispose())){
+                    if(chunk!=null && res.IsSuccessStatusCode && res.Content.Headers.ContentType!=null &&
+                       res.Content.Headers.ContentType.MediaType=="text/event-stream"){
+                        using(var reader=new StreamReader(await res.Content.ReadAsStreamAsync(),Encoding.UTF8)){
+                            int total=0;
+                            var timeout=Task.Delay(120000);
+                            while(true){
+                                var next=reader.ReadLineAsync();
+                                if(await Task.WhenAny(next,timeout)!=next)throw new Exception("流式回答超时，请重试");
+                                var line=await next;
+                                if(line==null)break;
+                                total+=line.Length;
+                                if(total>8000000)throw new Exception("回答过长，请缩小问题范围");
+                                if(!line.StartsWith("data:"))continue;
+                                var data=line.Substring(5).Trim();
+                                if(data=="[DONE]")break;
+                                if(data.Length>0)chunk(data);
+                            }
+                        }
+                        return json.Serialize(new {status=200,streamed=true});
+                    }
                     string body=await res.Content.ReadAsStringAsync().ConfigureAwait(false);
                     return json.Serialize(new {status=(int)res.StatusCode,body=body});
                 }
-            }catch(TaskCanceledException){throw new Exception("连接超时（60 秒），请检查网络、代理或模型响应时间");}
+            }catch(TaskCanceledException){cancel.ThrowIfCancellationRequested();throw new Exception("连接超时（"+(list||chunk!=null?60:ChatSeconds)+" 秒），请检查网络、代理或模型响应时间");}
             catch(HttpRequestException ex){
                 var w=ex.InnerException as WebException;
                 string reason="网络连接失败，请检查系统代理或中转站是否可达";
@@ -298,27 +411,60 @@ class Atlas : Form {
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(home,"view"));
             await view.EnsureCoreWebView2Async(env);
             var core=view.CoreWebView2;
+            if(!test)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasZoteroVersion="+json.Serialize(ZoteroVersion()));
             if(!test)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasTray="+(tray.Visible?"true":"false"));
             if(!development&&!test)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasVersion='"+ReleaseUpdate.Current()+"'");
+            string chatFolder=Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"..\..\Atlas-Chat-Logs"));
+            bool logChats=development&&!test&&Directory.Exists(chatFolder)&&File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,@"..\.atlas-dev"));
+            if(logChats)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasChatLog=true");
             if(development)await core.AddScriptToExecuteOnDocumentCreatedAsync("window.atlasDev=true");
             core.Settings.AreBrowserAcceleratorKeysEnabled=false;
             core.NavigationStarting+=(s,a)=>{a.Cancel=a.Uri!=page;};
             core.NewWindowRequested+=(s,a)=>{a.Handled=true;};
+            var assistantRequests=new System.Collections.Generic.Dictionary<string,System.Threading.CancellationTokenSource>();
             core.WebMessageReceived+=async (s,a)=>{
                 if(a.Source!=page)return;
                 string op="",requestId="";
                 try{
                     var m=json.Deserialize<string[]>(a.WebMessageAsJson);
                     op=m[0]; requestId=m[2];
+                    if(op=="ui-language"){SetLanguage(m[1]);return;}
                     string k=Path.Combine(home,"key.dat"),result="";
+                    if(op=="chat-log"){
+                        if(!logChats)throw new Exception("未启用会话日志");
+                        var parts=json.Deserialize<string[]>(m[1]);
+                        Guid chatId;
+                        if(parts.Length!=2||!Guid.TryParseExact(parts[0],"D",out chatId))throw new Exception("无效的会话编号");
+                        string pathLog=Path.Combine(chatFolder,chatId.ToString("D")+".md");
+                        if(parts[1]==null)File.Delete(pathLog);
+                        else{
+                            string temp=pathLog+"."+Guid.NewGuid().ToString("N")+".tmp";
+                            try{
+                                File.WriteAllText(temp,parts[1],new UTF8Encoding(true));
+                                if(File.Exists(pathLog))File.Replace(temp,pathLog,null);
+                                else File.Move(temp,pathLog);
+                            }finally{if(File.Exists(temp))File.Delete(temp);}
+                        }
+                        result="ok";
+                    }
+                    if(op=="zotero-directory"&&!test){
+                        using(var picker=new FolderBrowserDialog{Description=englishUI?"Choose the Zotero folder containing zotero.sqlite":"选择包含 zotero.sqlite 的 Zotero 数据目录",SelectedPath=ZoteroDirectory(),ShowNewFolderButton=false}){
+                            if(picker.ShowDialog(this)==DialogResult.OK){
+                                var folder=picker.SelectedPath;
+                                if(!File.Exists(Path.Combine(folder,"zotero.sqlite")))throw new IOException("目录中未找到 zotero.sqlite，请选择 Zotero 数据目录，而非 storage 子目录。");
+                                File.WriteAllText(zoteroSetting,folder);
+                            }
+                        }
+                    }
+                    if(op=="zotero-default"&&!test)File.Delete(zoteroSetting);
                     if(op=="data-info"&&!test){
                         var size=await Task.Run(()=>ProfileSize(Path.Combine(home,"view")));
-                        result=json.Serialize(new{path=dataDir,bytes=new FileInfo(Path.Combine(dataDir,"atlas.db")).Length,viewBytes=size});
+                        result=json.Serialize(new{zotero=ZoteroDirectory(),customZotero=File.Exists(zoteroSetting),zoteroVersion=ZoteroVersion(),path=dataDir,bytes=new FileInfo(Path.Combine(dataDir,"atlas.db")).Length,viewBytes=size});
                     }
                     if(op=="data-open"&&!test)System.Diagnostics.Process.Start("explorer.exe","\""+dataDir+"\"");
                     if(op=="data-cache"&&!test)await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
                     if(op=="data-move"&&!test){
-                        using(var picker=new FolderBrowserDialog{Description="选择父目录，将创建独立的 Atlas 数据文件夹。迁移后自动重启，原数据库保留为备份。"}){
+                        using(var picker=new FolderBrowserDialog{Description=englishUI?"Choose a parent folder. Atlas will create a data folder, migrate and restart, keeping the original database as a backup.":"选择父目录，将创建独立的 Atlas 数据文件夹。迁移后自动重启，原数据库保留为备份。"}){
                             if(picker.ShowDialog(this)==DialogResult.OK){
                                 var dest=Path.Combine(picker.SelectedPath,development?"AtlasData-Dev":"AtlasData");
                                 if(Directory.Exists(dest)||File.Exists(dest))throw new IOException("目标文件夹已存在，请另选位置以免覆盖。");
@@ -348,12 +494,45 @@ class Atlas : Form {
                         try{result=json.Serialize(new{body=await Feed(m[1])});}
                         catch(Exception ex){result=json.Serialize(new{error=ex.Message});}
                     }
+                    if(op=="intake-pdf")result=await ReceivePdf(m[1]);
+                    if(op=="intake-zotero")result=await Task.Run(()=>Workspace.ZoteroRecords(ZoteroDirectory()));
+                    if(op=="paper-pdf"){
+                        using(var picker=new OpenFileDialog{Filter="PDF (*.pdf)|*.pdf",RestoreDirectory=true,CheckFileExists=true}){
+                            if(picker.ShowDialog(this)==DialogResult.OK){
+                                var path=picker.FileName;
+                                result=await Task.Run(()=>PdfText(path));
+                            }else result="";
+                        }
+                    }
+                    if(op=="paper-zotero"){
+                        var argsPdf=json.Deserialize<string[]>(m[1]);
+                        result=await Task.Run(()=>PdfText(Workspace.ZoteroPdf(ZoteroDirectory(),argsPdf[0],argsPdf[1])));
+                    }
+                    if(op=="paper-open"){
+                        // Construct the address locally. Never follow links supplied by metadata.
+                        string id=m[1];
+                        string address;
+                        if(System.Text.RegularExpressions.Regex.IsMatch(id,@"\A\d{4}\.\d{4,5}(v\d+)?\z"))
+                            address="https://arxiv.org/html/"+id;
+                        else if(System.Text.RegularExpressions.Regex.IsMatch(id,@"\Aabs:\d{4}\.\d{4,5}(v\d+)?\z"))
+                            address="https://arxiv.org/abs/"+id.Substring(4);
+                        else if(System.Text.RegularExpressions.Regex.IsMatch(id,@"\APMC[0-9]{1,12}\z"))
+                            address="https://www.ebi.ac.uk/europepmc/webservices/rest/"+id+"/fullTextXML";
+                        else throw new Exception("无效的论文编号");
+                        using(var stop=new System.Threading.CancellationTokenSource(15000)){
+                            try{
+                                using(var res=await http.GetAsync(address,stop.Token)){
+                                    if(res.IsSuccessStatusCode)result=await res.Content.ReadAsStringAsync();
+                                }
+                            }catch(HttpRequestException){}catch(TaskCanceledException){}
+                        }
+                    }
                     if(op=="academic"){
                         var uri=new Uri(m[1],UriKind.Absolute);
                         if(uri.Scheme!="https"||!uri.IsDefaultPort||uri.UserInfo!=""||
-                            (uri.Host!="api.openalex.org"&&uri.Host!="api.crossref.org")||
+                            !(uri.Host=="api.semanticscholar.org"&&uri.AbsolutePath=="/graph/v1/paper/search")&&((uri.Host!="api.openalex.org"&&uri.Host!="api.crossref.org")||
                             !(uri.AbsolutePath=="/works"||uri.AbsolutePath.StartsWith("/works/")||
-                              (uri.Host=="api.openalex.org"&&System.Text.RegularExpressions.Regex.IsMatch(uri.AbsolutePath,@"^/authors/A[0-9]+$"))))throw new Exception("不支持的数据源");
+                              (uri.Host=="api.openalex.org"&&System.Text.RegularExpressions.Regex.IsMatch(uri.AbsolutePath,@"^/authors/A[0-9]+$")))))throw new Exception("不支持的数据源");
                         using(var req=new HttpRequestMessage(HttpMethod.Get,uri)){
                             req.Headers.UserAgent.ParseAdd("AtlasResearch/0.4");
                             using(var res=await http.SendAsync(req)){
@@ -391,10 +570,32 @@ class Atlas : Form {
                             }
                         }
                     }
-                    if(op=="model-http") result=await ModelRequest(m[1]);
+                    if(op=="chat-export"){
+                        using(var picker=new SaveFileDialog{Filter="Markdown|*.md",FileName="Atlas-"+DateTime.Now.ToString("yyyyMMdd-HHmm")+".md",DefaultExt="md"}){
+                            if(picker.ShowDialog(this)==DialogResult.OK){
+                                File.WriteAllText(picker.FileName,m[1],new UTF8Encoding(true));
+                                result="ok";
+                            }
+                        }
+                    }
+                    if(op=="model-cancel"){
+                        System.Threading.CancellationTokenSource target;
+                        if(assistantRequests.TryGetValue(m[1],out target))target.Cancel();
+                    }
+                    if(op=="model-http"||op=="model-stream"){
+                        using(var stop=new System.Threading.CancellationTokenSource()){
+                            assistantRequests[requestId]=stop;
+                            try{
+                                Action<string> emit=part=>{
+                                    if(!stop.IsCancellationRequested&&!IsDisposed&&!Disposing)core.PostWebMessageAsJson(json.Serialize(new[]{requestId,part,"","chunk"}));
+                                };
+                                result=await ModelRequest(m[1],null,op=="model-stream"?emit:null,stop.Token);
+                            }finally{assistantRequests.Remove(requestId);}
+                        }
+                    }
                     if(IsDisposed||Disposing)return;
-                    if(op=="min")WindowState=FormWindowState.Minimized;
-                    if(op=="max")WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;
+                    if(op=="min")SendMessage(Handle,0x112,0xF020,0);
+                    if(op=="max" && !full)SendMessage(Handle,0x112,WindowState==FormWindowState.Maximized?0xF120:0xF030,0);
                     if(op=="close"){Close();return;}
                     if(op=="drag"){ReleaseCapture();SendMessage(Handle,0xA1,2,0);}
                     if(op=="fullscreen"){
@@ -470,6 +671,7 @@ class Atlas : Form {
                 File.WriteAllText(Path.Combine(home,"result.txt"),result);
                 Close();
             };
+            core.NavigationCompleted+=(sender2,args)=>ReportWindowState(true);
             core.Navigate(page);
         }catch(Exception ex){if(test)File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"error.log"),ex.ToString());else MessageBox.Show(ex.ToString());exiting=true;Close();}
     }

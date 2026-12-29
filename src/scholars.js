@@ -27,7 +27,7 @@ function scholars(papers){
    const orcid=String(info?.orcid||'').replace(/^https?:\/\/orcid\.org\//i,'').toUpperCase()
    const link=oaId(info?.id,'A')||(/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(orcid)?'orcid:'+orcid:'')
    const id=(edit?.orgOnly?link:'')||edit?.id||link||fallback
-   const sig={id,index,raw,orgs:edit?.orgs??info?.orgs??[],source:edit?'人工记录':info?p.scholarMeta.source:'姓名匹配',at:edit?.at||p.scholarMeta?.at||'',external:oaId(info?.id,'A'),orcid:info?.orcid||'',note:edit?.note||''}
+   const sig={id,index,raw,countries:edit?.orgs?[]:info?.countries||[],institutions:edit?.orgs?[]:info?.institutions||[],orgs:edit?.orgs??info?.orgs??[],source:edit?'人工记录':info?p.scholarMeta.source:'姓名匹配',at:edit?.at||p.scholarMeta?.at||'',external:oaId(info?.id,'A'),orcid:info?.orcid||'',note:edit?.note||''}
    record.signatures.push(sig)
    if(record.ids.has(id))continue
    record.ids.add(id)
@@ -95,7 +95,7 @@ function recurringGroups(graph){
 }
 function oaMetadata(work){
  return {source:'OpenAlex',at:new Date().toISOString().slice(0,10),id:oaId(work.id,'W'),
- authors:(work.authorships||[]).map(a=>({name:a.author?.display_name||'',id:oaId(a.author?.id,'A'),orcid:String(a.author?.orcid||''),orgs:(a.institutions||[]).map(o=>o.display_name).filter(Boolean)})).filter(a=>a.name)}
+ authors:(work.authorships||[]).map(a=>({name:a.author?.display_name||'',id:oaId(a.author?.id,'A'),orcid:String(a.author?.orcid||''),orgs:(a.institutions||[]).map(o=>o.display_name).filter(Boolean),countries:[...new Set((a.institutions||[]).map(o=>o.country_code).filter(Boolean))],institutions:(a.institutions||[]).filter(o=>o.display_name).map(o=>({id:oaId(o.id,'I'),name:o.display_name}))})).filter(a=>a.name)}
 }
 function crossMetadata(work){
  return {source:'Crossref',at:new Date().toISOString().slice(0,10),authors:(work.author||[]).map(a=>({name:[a.given,a.family||a.name].filter(Boolean).join(' '),id:'',orcid:String(a.ORCID||''),orgs:(a.affiliation||[]).map(o=>o.name).filter(Boolean)}))}
@@ -262,7 +262,7 @@ function academicNetwork(graph,mode,saved=[],start=0,end=0){
   }
   for(const sig of r.signatures){
    if(mode==='团队')for(const k of membership.get(sig.id)||[])put(k,sig.id)
-   else if(mode==='机构')for(const org of sig.orgs)put(org,sig.id)
+   else if(mode==='机构')for(const org of sig.orgs)put(academicOrg(org),sig.id)
    else put(sig.id,sig.id)
   }
   const keys=[...by.keys()].filter(k=>mode!=='团队'||by.get(k).size>=2).sort()
@@ -428,4 +428,21 @@ function relaxNetwork({nodes,links},held,heat){
   n.x+=heat*Math.max(-6,Math.min(6,n.vx))
   n.y+=heat*Math.max(-6,Math.min(6,n.vy))
  }
+}
+
+function academicOrg(name){
+ const text=String(name).trim().replace(/\s+/g,' ')
+ return new Map([['tsinghua university','清华大学'],['peking university','北京大学'],['zhejiang university','浙江大学'],['shanghai jiao tong university','上海交通大学'],['university of chinese academy of sciences','中国科学院大学']]).get(text.toLowerCase())||text
+}
+function organizationDirectory(graph,teams){
+ const names=new Map(),groups=new Map()
+ for(const a of graph.ranking)for(const r of a.signatures)for(const o of r.institutions||[])if(o.id&&o.name&&!names.has(o.id))names.set(o.id,academicOrg(o.name))
+ for(const a of graph.ranking)for(const r of a.signatures)for(const raw of r.orgs){
+  const name=names.get(r.institutions?.find(o=>o.name===raw)?.id)||academicOrg(raw)
+  if(!groups.has(name))groups.set(name,{people:new Set(),papers:new Set(),teams:new Set()})
+  const g=groups.get(name)
+  g.people.add(a.id);g.papers.add(workId(r.paper))
+  for(const t of teams)if(t.ids.includes(a.id))g.teams.add(t)
+ }
+ return new Map([...groups].sort((a,b)=>b[1].people.size-a[1].people.size))
 }

@@ -53,14 +53,16 @@ function Dossier({id,dialog}:any){
   if(editing<0)facts.unshift(item);else facts[editing]=item
   if(await commit({facts})){form.reset();edit(-1);category('任职')}
  }
- return <><header><button disabled={busy} onClick={()=>canClose()&&dialog.close()}>← 返回</button><span>学者档案</span><span className="space"/><button onClick={()=>openAssistant({name:person.name,papers:person.records.map((r:any)=>r.paper)})}>✦ 分析相关工作</button></header>
- <section><div className="eyebrow">RESEARCHER　/　{id.startsWith('name:')?'同名待核对':id}</div>
+ return <><header><button disabled={busy} onClick={()=>canClose()&&dialog.close()}>← 返回{tab==="探索"?"探索":""}</button><span>学者档案</span><span className="space"/><button onClick={()=>openAssistant({name:person.name,papers:person.records.map((r:any)=>r.paper)})}>✦ 分析相关工作</button></header>
+ <section><div className="eyebrow">最近署名机构　{affiliation(person)||"暂无记录"}</div>
  <h1>{person.name}</h1>
  <p>{signatures.length} 篇已收录　·　{links.length} 位合作者　·　{years.filter(Boolean).length} 个发表年份</p>
- <small>原始署名　{Array.from(person.aliases).join(' / ')}　　发表机构　{Array.from(person.institutions).join(' / ')||'待核对'}</small>
+ <details><summary>署名机构沿革与身份来源</summary>
+ {years.map(y=><p key={y}>{y||'年份未知'}　{[...new Set(signatures.filter(r=>r.year===y).flatMap(r=>r.orgs.map(academicOrg)))].join(' / ')||'机构未知'}</p>)}
+ <small>原始署名　{Array.from(person.aliases).join(' / ')}　{[...new Set(signatures.flatMap(r=>[r.external,r.orcid,...r.countries]).filter(Boolean))].join(' · ')}</small></details>
  <div><button className="primary" disabled={busy} onClick={()=>commit({follow:!info.follow})}>{info.follow?'★ 已关注':'☆ 关注学者'}</button></div>
  {info.follow&&<ObservationPanel id={'author:'+id} label="分级更新"/>}
- <nav>{['研究轨迹','履历与关系','在线核对','个人笔记'].map(t=><button key={t} className={view===t?'active':''} onClick={()=>{select(t);status('')}}>{t}</button>)}</nav>
+ <nav>{['研究轨迹','履历与关系','在线核对','个人笔记'].map(t=><button key={t} className={view===t?'active':''} onClick={()=>{select(t);status('')}}>{atlasLocale.t(t)}</button>)}</nav>
  <output role="status">{msg}</output>
  <div hidden={view!=='研究轨迹'} className="researchCols"><div>
  <h3>发表时间线</h3>
@@ -69,7 +71,7 @@ function Dossier({id,dialog}:any){
  const topics=Array.from(new Set(rows.flatMap((r:any)=>r.paper.paths.map((a:string[])=>a.at(-1)))))
  return <details key={year} open={year===years[0]}><summary>{year||'年份待补'}　·　{rows.length} 篇</summary>
  <p>{topics.join(' / ')}</p>
- {rows.map((r:any)=><div key={workId(r.paper)}>{openPaper(r.paper)}<small>{r.orgs.join(' / ')||'机构未知'} · {r.source}　{r.external} {r.orcid}</small></div>)}</details>
+ {rows.map((r:any)=><div key={workId(r.paper)}>{openPaper(r.paper)}<small>{r.orgs.join(' / ')||'机构未知'} · {r.source}</small></div>)}</details>
  })}</div>
  <div><h3>代表性成果 · 个人评级</h3>{signatures.filter((r:any)=>['核心','重要'].includes(r.paper.rank)).slice(0,6).map((r:any)=>openPaper(r.paper))}
  <h3>长期与近期合作</h3>{links.slice(0,24).map(l=><details key={l.person.id}><summary>{l.person.name}　{l.range} · {l.records.length} 篇</summary>
@@ -78,7 +80,7 @@ function Dossier({id,dialog}:any){
  <div hidden={view!=='履历与关系'}><p>请填写公开资料及其出处。任职时间与导师关系由用户核实，系统不会根据论文署名自动认定。</p>
  {roles.map((r:any,i:number)=><p key={i}>{r.team} · {r.role}　{r.source||'个人标注'}</p>)}
  <form key={editing} onSubmit={saveFact}><fieldset disabled={busy}>
- <select aria-label="信息类别" value={kind} onChange={e=>category(e.target.value)}>{['任职','教育经历','个人主页','导师','学生','实验室','其他'].map(v=><option key={v}>{v}</option>)}</select>
+ <select aria-label="信息类别" value={kind} onChange={e=>category(e.target.value)}>{['任职','教育经历','个人主页','导师','学生','实验室','其他'].map(v=><option key={v} value={v}>{atlasLocale.t(v)}</option>)}</select>
  <input name="period" placeholder="时期，例如 2022–2025" maxLength={80} defaultValue={current?.period}/>
  <input name="value" placeholder="学校、职位、姓名或主页地址" required maxLength={500} defaultValue={current?.value}/>
  <input name="source" type="url" pattern="https://.+" required maxLength={1000} placeholder="公开来源 https://…" defaultValue={current?.source}/>

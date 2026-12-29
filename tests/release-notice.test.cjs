@@ -10,7 +10,7 @@ test('automatic release notice enables both actions on its first render',async()
  const context={
   window:{atlasVersion:'0.3.0',dispatchEvent(){}},Event,
   localStorage:{getItem(){},setItem(key,value){later=value}},
-  document:{getElementById:()=>target},
+  navigator:{language:"zh-CN"},document:{documentElement:{},getElementById:()=>target},
   pendingWrite:null,gitSyncRunning:false,
   async send(op,version){requests.push([op,version]);return '{"version":"0.3.1"}'},
   React:{useReducer:()=>[0,()=>{}],useLayoutEffect(){},useEffect(){},

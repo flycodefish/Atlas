@@ -58,7 +58,7 @@ function SearchTrial(){
   }catch(e){report(String(e.message||e).slice(0,160))}
   finally{lock('')}
  }
- return <details className="trial"><summary>DeepSeek 联网测试 · {stored==='saved'?'已保存独立密钥':'独立配置'}</summary>
+ return <details className="trial"><summary>今日搜索配置 · DeepSeek · {stored==='saved'?'已保存独立密钥':'独立配置'}</summary>
  <small>仅手动测试，保留各篇报道。正式新闻列表会按事件合并。搜索发送关键词，读取发送所选网址。每次成功且有结果约 0.005 元。密钥验证成功后由 Windows 加密保存在本机，与聊天模型分开。</small>
  <label>DeepSeek 官方 API Key<input type="password" autoComplete="off" ref={key} disabled={!!busy} placeholder={stored==='saved'?'留空使用已保存密钥':'请勿填写中转站密钥'}/></label>
  <label>搜索词<input maxLength={500} value={query} disabled={!!busy} onChange={e=>edit(e.target.value)}/></label>

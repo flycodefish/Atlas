@@ -61,7 +61,7 @@ function Portrait({g,dialog,changed}:any){
  <section><div className="eyebrow">RESEARCH PROFILE　/　ATLAS</div><h1>个人研究画像</h1>
  <div className="reportCoverage">{[['收录文献',stats.papers],['已自评方向',stats.marked],['研究笔记',stats.notes],['成果与已验证想法',stats.outputs+stats.verified]].map(([label,n])=><div key={label}><strong>{n}</strong>{label}</div>)}</div>
  <fieldset disabled={busy}>
- <nav>{['知识积累','能力与目标','AI 辅助分析'].map(t=><button key={t} className={t===tab?'active':''} onClick={()=>{pick(t);status('');show(null)}}>{t}</button>)}</nav>
+ <nav>{['知识积累','能力与目标','AI 辅助分析'].map(t=><button key={t} className={t===tab?'active':''} onClick={()=>{pick(t);status('');show(null)}}>{atlasLocale.t(t)}</button>)}</nav>
  <output role="status">{busy?'正在处理…':msg}</output>
  {tab==='知识积累'&&<>
  <p>收录量包含子方向，跨方向文献在总数中只计一次。掌握程度由你标记，不随文献数量变化。笔记和成果按记录所在方向统计。</p>

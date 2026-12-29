@@ -51,13 +51,18 @@ test('notice opens a paper, updates unread after save and dismisses without losi
   persistLibrary:async next=>{c.s=next},refreshBadge(){},watchUpdate(){},
   React:{useState:v=>[v,()=>{}],createElement(tag,props){if(tag==='button')buttons.push(props)}}})
  const js=fs.readFileSync('dist/shell.js','utf8')
+ c.atlasLocale=require('./helpers/zh-locale.cjs')
  vm.runInNewContext(js.slice(js.indexOf('function WatchNotice('),js.indexOf('function Cover(')),c)
  c.WatchNotice({papers:[p],items:[item],failures:0,close:()=>closed=true})
  assert.equal(buttons.length,3)
- await buttons[1].onClick()
+ await buttons[0].onClick()
  assert.equal(opened,p)
  assert.equal(c.s.radar.items[0].unread,false)
  buttons[2].onClick()
  assert.ok(closed)
+ let reviewed=false
+ c.reviewWatchPapers=()=>{reviewed=true}
+ buttons[1].onClick()
+ assert.ok(reviewed)
  assert.equal(c.s.papers.length,1)
 })

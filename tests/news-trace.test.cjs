@@ -42,6 +42,7 @@ test('desktop bundle stores a single-source reading and rejects changed reports'
  let saves=0
  const ctx={...c,newsData:data,newsWriting:'',newsRunning:false,newsProblem:'',newsChanged(){},s:{model:'test',bound:'mock'},newsModelID:()=>1,endpoint: ()=>'mock',commitNews:async build=>{ctx.newsData=build();saves++},
  modelResponse:async()=>({choices:[{message:{content:JSON.stringify({points:[{id:1,text:'媒体报道',quote:report.summary}],limits:'未核实'})}}]})}
+ ctx.atlasLocale=require('./helpers/zh-locale.cjs')
  vm.runInNewContext(run,ctx)
  await ctx.readTrace(event)
  assert.equal(saves,1,ctx.newsProblem)

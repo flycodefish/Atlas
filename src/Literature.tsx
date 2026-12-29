@@ -87,7 +87,7 @@ function Literature(){
     if(reverse.length)paper.citationLinks=[...(paper.citationLinks||[]),...reverse]
    }
    const result=stagePaper(next,paper,target,rank)
-   if(result==='blocked'||result==='known')throw Error('已收录、已排除或已在候选中')
+   if(result==='blocked'||result==='known')throw Error('已收录、已排除或已在待审核列表中')
    await persistLibrary(next)
    notify(rank==='候选'?'已加入待审核':'已收录到 '+target.join(' › '))
   }catch(e){notify(String(e.message||e))}finally{status('')}
@@ -102,7 +102,7 @@ function Literature(){
   else send('news-open',url).catch(()=>notify('无法打开链接'))
  }
  return <section className="literature">
- <div className="channelBar">{['文献检索','智能推荐','待审核'].map(name=><button key={name} aria-pressed={name===literatureTab} onClick={()=>{literatureTab=name;render();window.scrollTo(0,0)}}>{name}{name==='待审核'?' · '+queue.length:''}</button>)}</div>
+ <div className="channelBar">{['文献检索','智能推荐','待审核'].map(name=><button key={name} aria-pressed={name===literatureTab} onClick={()=>{literatureTab=name;render();window.scrollTo(0,0)}}>{atlasLocale.t(name)}{name==='待审核'?' · '+queue.length:''}</button>)}</div>
  {!review&&<>
  {recommend?<fieldset disabled={!!box.busy}>
  <h2>发现相关工作</h2>
@@ -112,23 +112,23 @@ function Literature(){
  <div><button className="primary" disabled={!seed&&target.length<2} onClick={()=>run()}>获取推荐</button>{!seed&&target.length<2&&<small>　请选择具体方向或参考论文</small>}</div>
  </fieldset>:
  <fieldset disabled={!!box.busy}>
- <div className="row">{['常规检索','AI 深度检索','科研调研'].map(mode=><button key={mode} className={mode===box.mode?'active':'flat'} onClick={()=>reset({mode,history:[],report:null,rows:[],done:false,errors:[]})}>{mode}</button>)}</div>
+ <div className="row textChoices" role="group" aria-label="检索方式">{['常规检索','AI 深度检索','科研调研'].map(mode=><button key={mode} aria-pressed={mode===box.mode} className={mode===box.mode?'active':'flat'} onClick={()=>reset({mode,history:[],report:null,rows:[],done:false,errors:[]})}>{atlasLocale.t(mode)}</button>)}</div>
  <form className="litQuery" onSubmit={e=>{e.preventDefault();run()}}>
  <input aria-label="文献检索词" maxLength={ai?600:240} value={box.query} onChange={e=>reset({query:e.target.value})} placeholder={ai?'描述想解决的研究问题…':'输入论文标题或关键词，如 decentralized federated learning'}/>
  <button className="primary">检索 ↗</button></form>
- <div className="row">{paperSources.map(source=><label key={source}><input type="checkbox" checked={box.sources.includes(source)} onChange={e=>reset({sources:e.target.checked?[...box.sources,source]:box.sources.filter(x=>x!==source)})}/>{source}</label>)}
+ <div className="row">{paperSources.map(source=><label key={source}><input type="checkbox" checked={box.sources.includes(source)} onChange={e=>reset({sources:e.target.checked?[...box.sources,source]:box.sources.filter(x=>x!==source)})}/>{atlasLocale.t(source)}</label>)}
  </div>
- {box.query.trim()&&<div className="row"><small>外部检索</small><button className="flat" onClick={()=>open('https://scholar.google.com/scholar?q='+encodeURIComponent(box.query))}>Google Scholar ↗</button>
+ {box.query.trim()&&<div className="row textChoices"><small>外部检索</small><button className="flat" onClick={()=>open('https://scholar.google.com/scholar?q='+encodeURIComponent(box.query))}>Google Scholar ↗</button>
  <button className="flat" onClick={()=>open('https://ieeexplore.ieee.org/search/searchresult.jsp?queryText='+encodeURIComponent(box.query))}>IEEE Xplore ↗</button></div>}
  <ScholarAccess box={box} refresh={left=>update({left})} disable={()=>reset({left:null,sources:box.sources.filter(v=>v!==scholarSource)})}/>
  <details open={box.sources.includes(ieeeSource)||undefined}><summary>IEEE 专项 · Crossref / OpenAlex {box.venue&&" · "+box.venue}</summary>
  <small>筛选 DOI 前缀 10.1109，不直接访问 IEEE Xplore。与其他来源一起勾选时合并展示。</small>
- <div className="row"><button onClick={()=>reset({sources:[ieeeSource],venue:''})}>仅 IEEE</button>
+ <div className="row textChoices"><button onClick={()=>reset({sources:[ieeeSource],venue:''})}>仅 IEEE</button>
  {Object.keys(ieeeVenues).map(v=><button key={v} className={box.venue===v?'active':'flat'} onClick={()=>reset({sources:[ieeeSource],venue:box.venue===v?'':v})}>{v}</button>)}</div></details>
  <details><summary>高级筛选 · 年份、作者、期刊与会议</summary>
  <div className="litFilters">{field('from','起始年份',{maxLength:4})}{field('to','截止年份',{maxLength:4})}{field('author','作者')}{field('venue','期刊或会议')}
- <label>类型<select value={box.kind} onChange={e=>reset({kind:e.target.value})}>{['','期刊','会议','预印本','其他'].map(v=><option key={v} value={v}>{v||'不限'}</option>)}</select></label>
- <label>排序<select value={box.sort} onChange={e=>reset({sort:e.target.value})}>{['相关度','最新','引用量'].map(v=><option key={v}>{v}</option>)}</select></label></div>
+ <label>类型<select value={box.kind} onChange={e=>reset({kind:e.target.value})}>{['','期刊','会议','预印本','其他'].map(v=><option key={v} value={v}>{atlasLocale.t(v)||'不限'}</option>)}</select></label>
+ <label>排序<select value={box.sort} onChange={e=>reset({sort:e.target.value})}>{['相关度','最新','引用量'].map(v=><option key={v} value={v}>{atlasLocale.t(v)}</option>)}</select></label></div>
  <small>筛选会立即应用于现有结果。重新检索可更新来源查询，引用量按各来源原值展示。</small>
  <button className="flat" onClick={()=>reset({from:'',to:'',author:'',venue:'',kind:'',sort:'相关度'})}>清除筛选</button></details>
  {ai&&<small>向已连接模型发送问题、检索词及公开题名和摘要片段。模型可能计费，调研会额外追踪 OpenAlex 引用。</small>}
@@ -155,11 +155,11 @@ function Literature(){
  <small>{[...new Set(r.scholarMeta?.authors.flatMap(a=>a.orgs)||[])].join(' · ')}</small>
  {r.quote&&<blockquote>{r.quote}</blockquote>}</details>
  <div className="row">{mark&&<span className="tag">{mark}</span>}
- {!mark&&<button disabled={!!box.busy} onClick={()=>save(r,'候选')}>＋ 加入候选</button>}
+ {!mark&&<button disabled={!!box.busy} onClick={()=>save(r,'候选')}>加入待审核</button>}
  {(!mark||mark==='待审核')&&<button className="flat" disabled={!!box.busy} onClick={()=>save(r,'相关')}>直接收录</button>}
  {(r.doi||r.url)&&<button className="flat" onClick={()=>open(r.doi?'https://doi.org/'+r.doi:r.url)}>原文 ↗</button>}</div>
  </article>})}
- <div className="row">{total>1&&<><button disabled={page<=1} onClick={()=>update({section:page-1})}>上一页</button>{page} / {total}<button disabled={page>=total} onClick={()=>update({section:page+1})}>下一页</button></>}
+ <div className="row intakePager"><WorkspacePager label="检索结果分页" page={page} total={total} turn={p=>update({section:p})}/>
  {page===total&&box.more&&<button disabled={!!box.busy} onClick={()=>run(true)}>继续检索</button>}</div>
  </>}
  </>}

@@ -220,24 +220,23 @@
  document.querySelector('#personalTools button').click()
  s.papers=[2019,2021,2024].map((year,i)=>({_id:String(i),authors:['A','B'],doi:'10.1/'+i,title:'Sample '+i,rank:'相关',year,date:'2026/10/0'+(i+1),paths:[[...s.path,'A'],[...s.path,'B']]}))
  focusTree()
- const oldMatchPersonal=s.personal,oldLens=scene.lens
- s.personal=[{path:[...s.path,'A'],level:3,entries:[]}]
- s.papers[0].concepts={problem:['Match question'],method:[]}
- document.querySelectorAll('#personalTools button')[4].click()
- check(scene.lens==='match'&&document.querySelectorAll('#branches .matchGroup').length===3,'match groups')
- document.querySelector('#branches .matched').click()
- const matchPanel=document.querySelector('.matchDetail[open]')
- check(matchPanel.querySelectorAll('.questionAssessment h4').length===3&&matchPanel.innerText.includes('Match question')&&matchPanel.querySelector('.reference'),'match detail')
- matchPanel.close()
- delete s.papers[0].concepts
- s.personal=oldMatchPersonal
- document.querySelectorAll('#personalTools button')[4].click()
- check(scene.lens===oldLens,'return from match')
- document.querySelectorAll('#personalTools button')[2].click()
- const cross=document.querySelector('.cross[open]')
- check(cross&&cross.querySelector('.card small').textContent.includes('3 篇共同文献'),'cross evidence')
+ function comparePair(){
+  document.querySelector('[data-matrix]').click()
+  const d=document.querySelector('.cross[open]')
+  d.querySelectorAll('.matrixTabs button')[1].click()
+  for(const [i,name] of ['A','B'].entries()){
+   d.querySelectorAll('.dirTrigger')[i].click()
+   const input=d.querySelector('.dirPanel input')
+   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,name)
+   input.dispatchEvent(new Event('input',{bubbles:true}))
+   Array.from(d.querySelectorAll('.dirName')).find(b=>b.title.endsWith(' › '+name)).click()
+  }
+  return d
+ }
+ const cross=comparePair()
+ check(cross.querySelector('.pairTable tbody td:nth-child(3) button').textContent==='3','cross evidence')
  const prior=s.personal
- cross.querySelector('.primary').click()
+ cross.querySelector('.pairTable + small + .row .primary').click()
  const panel=document.querySelector('.analysisPanel[open]')
  const stopOne=showAIWait('归类研究方向')
  const stopTwo=showAIWait('对照 3 篇论文摘要')
@@ -254,6 +253,7 @@
  check(panel.open,'drag does not dismiss analysis')
  backdrop('pointerdown',10);backdrop('click',10)
  check(!panel.open&&cross.open,'outside click dismisses only the top drawer')
+ cross.close()
  const quote='We compare two methods on the same data.'
  s.papers.forEach(p=>p.abstract=quote+' '+p.title)
  s.papers[0].concepts={problem:['P1','P2'],method:['M1']}
@@ -261,7 +261,10 @@
  document.querySelector('#branches .hub').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))
  const home=document.querySelector('.researchHome[open]')
  check(home&&home.innerText.includes('收录 3 篇'),'direction overview')
- const views=home.querySelectorAll('nav button')
+ const views=['研究概览','论文分析','发表趋势','学者与团队','技术演进','方法对比','研究机会','问题与方案','方向报告'].map((name,i)=>({click(){
+  home.querySelectorAll('nav button')[[0,1,0,0,2,1,3,2,4][i]].click()
+  Array.from(home.querySelectorAll('.matrixTabs button')).find(b=>b.textContent===name)?.click()
+ }}))
  views[7].click()
  check(home.querySelectorAll('.solutionProof').length===2,'solution papers')
  home.querySelector('.reverseLink').click()
@@ -324,7 +327,7 @@
  document.querySelector('.paperGlass[open] #pClose').click()
  views[7].click()
  home.querySelector('.solutions article .flat').click()
- check(!home.open&&scene.pinned.length===2&&document.querySelector('#bridges .paired')&&document.querySelectorAll('#branches .locked').length>=2,'solution map focus')
+ check(!home.open&&scene.pinned.length===1&&document.querySelector('#bridges .paired')&&document.querySelectorAll('#branches .locked').length>=2,'solution map focus')
  delete s.papers[0].concepts;delete s.papers[1].concepts
  document.querySelector('#views [data-view="field"]').click()
  document.querySelector('#chrome .askAtlas').click()
@@ -358,11 +361,11 @@
  check(body.includes('Example 0')&&!body.includes('Example 1')&&draftPanel.querySelector('summary').textContent.includes('1 篇')&&s.personal===prior,'AI selection')
  draftPanel.close()
  ReactDOM.unmountComponentAtNode(dialog);dialog.remove()
- document.querySelectorAll('#personalTools button')[2].click()
+ comparePair()
  Array.from(document.querySelectorAll('.cross[open] button')).find(b=>b.textContent.includes('起草研究想法')).click()
- const preview=document.querySelector('.notebook[open]')
- check(preview.querySelector('textarea').value.includes('评价目标')&&preview.querySelector('summary').textContent.includes('3 篇')&&s.personal===prior,'draft preview')
- preview.close()
+ const preview=document.querySelector('.notebook:not(.cross)[open]')
+ check(preview.querySelector('textarea').value.includes('适用条件')&&preview.querySelector('summary').textContent.includes('3 篇')&&s.personal===prior,'draft preview')
+ preview.close();document.querySelector('.cross[open]').close()
  document.querySelector('[data-camera=all]').click()
  check(scene.global&&scene.index.items.length===3,'global')
  document.querySelector('#play').click()
@@ -370,13 +373,12 @@
  document.querySelector('#play').click()
  check(!scene.play,'pause')
  document.querySelector('#allTime').click()
- document.querySelector('[data-view=author]').click()
- check(scene.extra[0][2]===3,'author links')
+ check(!document.querySelector('[data-view=author],[data-view=paper]'),'streamlined map')
  const range=document.querySelector('#clock input')
  range.value=0;range.dispatchEvent(new Event('input'))
  check(scene.index.items.length===1,'year filter')
  document.querySelector('#allTime').click()
- document.querySelector('[data-view=paper]').click()
+
  check(scene.index.items.length===3,'reset')
  details()
  check(document.querySelectorAll('#drawer .paperRow').length===3,'profile')
@@ -390,8 +392,7 @@
  closeDrawer()
  s.papers[0].concepts={problem:['Drift'],method:['Projection']}
  document.querySelector('[data-view=problem]').click()
- check(scene.bridges.length===1&&!scene.isDemo,'concept edge')
- scene.bridges[0].el.onclick()
+ document.querySelector('#branches .problem').click()
  check(document.querySelector('#drawer').innerText.includes('Sample 0'),'evidence')
  closeDrawer()
  document.querySelector('[data-view=method]').click()
@@ -402,20 +403,12 @@
   check(el,'pin available');el.click()
  }
  currentConcept('method').click();pin()
- currentConcept('problem').click();pin()
+ closeDrawer();currentConcept('method').click()
  check(scene.pinned.length===2&&document.querySelector('#drawer').innerText.includes('Sample 0'),'compare')
  closeDrawer()
  document.querySelector('[data-view=field]').click()
- const savedQueue=s.suggestions
- s.suggestions=[{id:'placement',kind:'field',name:'New',path:s.path,ids:[workId(s.papers[0])],status:'待审'}]
  tab='导入';render()
- const picker=document.querySelector('.placement select:last-of-type')
- check(picker&&document.querySelector('.placement').innerText.includes('新建路径'),'placement controls')
- const direct=document.querySelectorAll('.placement select')[1]
- direct.value=JSON.stringify([...s.path,'A'])
- direct.dispatchEvent(new Event('change',{bubbles:true}))
- check(document.querySelector('.placement').innerText.includes('关联已有节点'),'existing placement')
- s.suggestions=savedQueue
+ check(document.querySelector('.intake'),'intake')
  document.querySelector('#chrome .askAtlas').click()
  check(document.querySelector('.assistantPanel[open] .eyebrow').textContent.includes('导入'),'assistant from import')
  const glass=document.querySelector('.assistantPanel[open]')
@@ -427,8 +420,7 @@
  hit(glass,'pointerdown');hit(glass,'click')
  prefsUI.motion=motion
  check(!glass.open,'outside click closes assistant')
- check(document.querySelector('.library').innerText.includes('本组已有摘要 3 / 3'),'real scope')
- check(document.querySelector('.library').innerText.includes('AI 归类子方向'),'field grouping')
+ check(document.querySelector('.intake'),'file intake')
  s.papers=original;tab='探索';render()
 }
 if(s.step===5){if(tab!=='探索'){check(!!document.querySelector('.content'),'content');document.querySelectorAll('.pages button')[1].click()}check(current()==='去中心化 FL','restore');const canvas=document.querySelector('#links');clickFull();check(document.body.classList.contains('full'),'fullscreen');window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));check(!document.body.classList.contains('full')&&canvas===document.querySelector('#links'),'escape');return 'restored + full';function clickFull(){document.querySelector('#full').click()}}
@@ -439,8 +431,8 @@ if(s.step===5){if(tab!=='探索'){check(!!document.querySelector('.content'),'co
 const area=document.querySelector('.library textarea')
 Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(area,'Title,Manual Tags\nTest article,DFL')
 area.dispatchEvent(new Event('input',{bubbles:true}))
-click('预览')
-check(document.querySelector('.library').innerText.includes('确认导入 1 篇'),'preview')
+const staged=intakePlan(s,parseLibrary(area.value).rows,'CSV')
+check(staged.next.intake.length===1&&!staged.next.papers.length,'pending only')
 click('设置')
 const input=document.querySelector('input[data-k="name"]')
 input.value='test';input.dispatchEvent(new Event('input',{bubbles:true}))
@@ -452,8 +444,11 @@ click('深空');click('探索')
  check(bib(s.papers).includes('10.1/t'),'bib')
  s.papers[0].rank='核心';render()
  check(scene.index.items.includes(s.papers[0]),'paper indexed in selected direction')
- document.querySelector('#views [data-view="paper"]').click()
- check(app.querySelector('#branches .entity')?.textContent.includes('test & title'),'paper title in paper view')
+ document.querySelector('#personalTools [data-search]').click()
+ const searchBox=document.querySelector('.mapSearch[open] input')
+ Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(searchBox,'test & title')
+ searchBox.dispatchEvent(new Event('input',{bubbles:true}))
+ check(document.querySelector('.mapSearch[open]').textContent.includes('test & title'),'paper title in search')
  return 'passed'
  }catch(e){return e.stack+' '+document.body.innerText.slice(0,100)}
 })()

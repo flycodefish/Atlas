@@ -63,7 +63,7 @@ function Evolution({papers,concepts,onCompare}:any){
  <div className="evoFilters">
  <select aria-label="技术路线" value={route} onChange={e=>{change(e.target.value);page({});until(0);play(false);focus('')}}><option value="">所有路线 · {papers.length} 篇</option>
  {Array.from(routes.entries()).map(([name,rows]:any)=><option key={name} value={name}>{name} · {rows.length}</option>)}</select>
- <select aria-label="关系类型" value={kind} onChange={e=>filter(e.target.value)}>{['全部','引用','同路线','人工标注','继承','改进','交叉','竞争'].map(k=><option key={k}>{k}</option>)}</select>
+ <select aria-label="关系类型" value={kind} onChange={e=>filter(e.target.value)}>{['全部','引用','同路线','人工标注','继承','改进','交叉','竞争'].map(k=><option key={k} value={k}>{atlasLocale.t(k)}</option>)}</select>
  <button disabled={dated.length<2} onClick={()=>{if(!playing){until(dated[0]);focus('')}play(!playing)}}>{playing?'暂停':'逐年展开'}</button>
  <button onClick={()=>{play(false);until(0)}}>全部年份</button>
  </div>
@@ -108,7 +108,7 @@ function Evolution({papers,concepts,onCompare}:any){
  <select aria-label="关联论文" value={target} onChange={e=>pick(e.target.value)}><option value="">选择对照论文</option>
  {papers.filter((p:any)=>p!==selected).map((p:any)=><option key={workId(p)} value={workId(p)}>{paperYear(p)||'—'} · {p.title}</option>)}</select>
  <button disabled={!other} onClick={()=>onCompare([active,target])}>对比两篇</button>
- <label>本篇相对于对照论文<select value={rel} onChange={e=>setRel(e.target.value)}>{['继承','改进','交叉','竞争'].map(k=><option key={k}>{k}</option>)}</select></label>
+ <label>本篇相对于对照论文<select value={rel} onChange={e=>setRel(e.target.value)}>{['继承','改进','交叉','竞争'].map(k=><option key={k} value={k}>{atlasLocale.t(k)}</option>)}</select></label>
  <textarea placeholder="记录关系依据，例如原文段落或实验差异" value={note} maxLength={600} onChange={e=>write(e.target.value)}/>
  <button className="primary" disabled={busy||!other||!note.trim()} onClick={()=>save(selected,other,rel,note)}>{existing?'更新标注':'保存标注'}</button></details>
  <output role="status">{error}</output></>}
@@ -150,7 +150,7 @@ function Comparison({papers,selected,compare,dimensions,dimension,onDiscover}:an
  })}
  {matches.length>limit&&<button onClick={()=>more(limit+40)}>更多</button>}</details>
  <details><summary>选择对比维度 · {dimensions.length} / 9</summary>
- {researchFields.map((f:string)=><button key={f} aria-pressed={dimensions.includes(f)} className={dimensions.includes(f)?'active':''} onClick={()=>dimension(toggle(dimensions,f))}>{f}</button>)}</details>
+ {researchFields.map((f:string)=><button key={f} aria-pressed={dimensions.includes(f)} className={dimensions.includes(f)?'active':''} onClick={()=>dimension(toggle(dimensions,f))}>{atlasLocale.t(f)}</button>)}</details>
  <div className="boundPanel">
  <button className={focus?'active':''} aria-pressed={focus} onClick={()=>onlyBounds(!focus)}>{focus?'返回所选维度':'只看假设与局限'}</button>
  <button className="primary" disabled={!todo.length||busy} onClick={()=>{onlyBounds(true);run(checkBounds)}}>{busy?'正在分析…':'分析假设与局限 · '+todo.length+' 篇'}</button>

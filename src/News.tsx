@@ -177,11 +177,12 @@ function NewsStory({item:source,d}:any){
  async function add(){
   lock(true)
   try{
-   if(matchIncoming(state.papers,row))return
+   const existing=matchIncoming(state.papers,row)
+   if(existing)return notify(existing.rank==='候选'?'已在待审核列表中':'已收录到文献库')
    if(state.blocked.includes(titleKey(row))||row.doi&&state.blocked.includes(row.doi))throw Error('该论文已被屏蔽')
    const next=structuredClone(state)
-   if(stagePaper(next,{...row,source:item.sources.join(' / '),abstract:item.summary,abstractSource:item.summarySource,url:item.url},paths[target])!=='added')return
-   await persistLibrary(next,['新闻','论文加入待审核']);literatureTab='待审核';notify('已加入文献 → 待审核，确认收录后进入地图');d.close()
+   if(stagePaper(next,{...row,source:item.sources.join(' / '),abstract:item.summary,abstractSource:item.summarySource,url:item.url},paths[target])!=='added')return notify('未重复添加，请检查文献库和排除记录')
+   await persistLibrary(next,['新闻','论文加入待审核']);literatureTab='待审核';reviewQuery='';pageOffsets.delete('候选');notify('已加入文献 → 待审核，确认收录后进入地图');d.close()
   }catch(e){notify(String(e))}finally{lock(false)}
  }
  return <><header><b>Atlas　/　今日</b><span className="space"/>
@@ -203,7 +204,7 @@ function NewsStory({item:source,d}:any){
  }} onMouseUp={capture} onKeyUp={capture}><small className="storyByline">{item.sources.join(' · ')}　{socialItem(item)&&item.date?new Date(item.date).toLocaleString():newsDate(item.date)}</small><h2>{newsHeadline(newsData,item)}</h2>
  {ai?.headline&&<small>✦ AI 编辑　原题 · {item.title}</small>}
  <NewsTopics story={source}/>
- {!!item.authors.length&&<p className="storyAuthors">{item.authors.join(' · ')}</p>}
+ {!!item.authors.length&&<p className="storyAuthors">{typeof AuthorLinks==="function"?<AuthorLinks paper={item}/>:item.authors.join(' · ')}</p>}
  {socialItem(item)&&<p><small>{resetSignal(item)}　{item.sources.includes('GPT Resets')?'第三方追踪记录':'通过 Teapawt 转发，建议核对 X 原帖'}，不代表个人额度已恢复。</small></p>}
  {!ai&&<> <h3>{item.excerpt?'原文节选':'来源摘要'} · {item.summarySource}</h3><p className="sourceCopy">{item.summary||'来源未提供摘要，请查看原文。'}</p>
 </>}
@@ -233,9 +234,9 @@ function NewsStory({item:source,d}:any){
  {hits.slice(0,4).map(h=><p key={h.group+h.label}>{h.group} · {h.label}<br/><small>{h.words?(h.via||'标题或摘要')+' 命中「'+h.words.join('、')+'」':'与已记录的论文 DOI 一致'}</small></p>)}</details>}
  {item.fetchWarning&&<small>正文读取失败，保留搜索摘要 · {item.fetchWarning}</small>}
  <small className="sourceAddress">{item.url}</small>
- {known?<p>文献库中已存在 · {known.rank}</p>:academicNews(item)&&<>
- <label>候选方向<select value={target} onChange={e=>choose(+e.target.value)}>{paths.map((p,i)=><option key={i} value={i}>{p.join(' › ')}</option>)}</select></label>
- <button className="primary" disabled={saving} onClick={add}>加入候选</button></>}</section>
+ {known?<p>{known.rank==='候选'?'已在待审核列表中':'已收录 · '+known.rank}</p>:academicNews(item)&&<>
+ <label>收录方向<select value={target} onChange={e=>choose(+e.target.value)}>{paths.map((p,i)=><option key={i} value={i}>{p.join(' › ')}</option>)}</select></label>
+ <button className="primary" disabled={saving} onClick={add}>加入待审核</button></>}</section>
  {(!chat||picked&&!asking)&&<button ref={launch} className="storyAsk primary" onMouseDown={e=>e.preventDefault()} onClick={openChat}>{picked&&!asking?'✦ 问这段文字':asking?'✦ 回答中…':'✦ 问 AI'}</button>}
  <StoryChat item={item} open={chat} hide={hideChat} selection={selection} setSelection={setSelection} busy={asking} wait={setAsking}/>
  </div></>
@@ -248,6 +249,8 @@ function CachedNewsFeed(){
  const state:any=s,config=newsData.config,items=newsData.items
  const [channel,chooseChannel]=React.useState('今日精选')
  const [topic,focusTopic]=React.useState('')
+ const watch=watchRows(state)
+ const watchCount=watch.filter(({x})=>x.unread).length
  const following=channel==='我的关注'
  const activeTopic=following&&state.newsTopics?.includes(topic)?topic:''
  const [filter,pick]=React.useState('全部')
@@ -279,7 +282,7 @@ function CachedNewsFeed(){
  const now=Date.now()
  const preferred=personal&&channel!=='X 动态'?recommendedNews(readingRank(ranked,newsData.reads,now),now,state.mode):ranked
  const list=personal?(channel==='今日精选'&&filter==='全部'?blendNews(preferred,state.mode,now):preferred):ranked.slice().sort((a,b)=>b.item.date-a.item.date)
- const {page,total,start,end,rows,numbers}=newsPage(list,requested)
+ const {page,total,start,end,rows}=newsPage(list,requested)
  React.useEffect(()=>{if(page!==requested)setPage(page)},[page,requested])
  function turn(n:number){
   setPage(n)
@@ -296,7 +299,7 @@ function CachedNewsFeed(){
     newsError='';chooseChannel('今日精选');pick('全部');newsChanged();notify('已关闭所有新闻订阅');return
    }
    const settings=newsSettings(query,rss,hours,channels,social?{priority,regular,resets,auto:poll}:null,{mode,budget,auto:crawl})
-   if(settings.search&&await send('ds-status')!=='saved')throw Error('请先展开 DeepSeek 联网测试，填写官方密钥并测试保存')
+   if(settings.search&&await send('ds-status')!=='saved')throw Error('请先展开今日搜索配置，填写官方密钥并测试保存')
    if(newsRunning||newsWriting)return
    if(daily&&mode==='ai'&&!crawl)throw Error('仅搜索模式下，每日推荐需要开启定时搜索')
    if(automatic&&!newsModelID())throw Error('请先在设置中连接 AI')
@@ -312,15 +315,15 @@ function CachedNewsFeed(){
  return <section className="newsDesk" aria-label="科研新闻">
  <div className="row pressHeader"><h1>今日</h1><small>{new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'})}</small><span className="space"/>
  <button className="flat" aria-expanded={open} onClick={()=>toggle(!open)}>{open?'收起设置':'订阅设置'}</button>
- <button className="primary" disabled={newsRunning||!!newsWriting} onClick={()=>open?run():config?refreshNews(config):toggle(true)}>{newsRunning?'正在采集…':open?'保存并更新':'刷新新闻 ↻'}</button></div>
- {!open&&config&&!config.search&&!config.industry?.length&&<button className="flat" onClick={()=>toggle(true)}>＋ 订阅模型发布、服务状态与技术快讯</button>}
+ <button className="primary" disabled={newsRunning||!!newsWriting} onClick={()=>open?run():config?refreshNews(config):toggle(true)}>{newsRunning?'正在采集…':open?'保存并更新':'刷新新闻'}</button></div>
+ {!open&&config&&!config.search&&!config.industry?.length&&<button className="flat" onClick={()=>toggle(true)}>订阅模型发布、服务状态与技术快讯</button>}
  {open&&<fieldset disabled={newsRunning||!!newsWriting}>
  {!window.__TAURI__&&<>
  <strong>新闻采集方式</strong>
  <div className="sourceModes" role="group" aria-label="新闻采集方式">
  {['仅免费来源','仅 DeepSeek 搜索','混合采集'].map((name,i)=>{
   const id=['free','ai','mix'][i]
-  return <button key={id} aria-pressed={id===mode} className={id===mode?'active':'flat'} onClick={()=>setMode(id)}>{name}</button>
+  return <button key={id} aria-pressed={id===mode} className={id===mode?'active':'flat'} onClick={()=>setMode(id)}>{atlasLocale.t(name)}</button>
  })}</div>
  {mode==='free'?<small>采集仅使用下方订阅。自动解读独立计费，关闭后可避免后台模型调用。</small>:<>
  <div className="newsOptions"><label>每日搜索预算（元）<input type="number" min="0.01" max="10" step="0.01" value={budget} onChange={e=>setBudget(e.target.value)}/></label>
@@ -335,11 +338,11 @@ function CachedNewsFeed(){
  {feedGroups.map(group=>{
   const ids=group.feeds.map(f=>f.id),all=ids.every(id=>channels.includes(id))
   return <div key={group.name} className="feedGroup">
-  <button className="flat" onClick={()=>setChannels(all?channels.filter(id=>!ids.includes(id)):[...new Set([...channels,...ids])])}>{group.name} · {all?'取消本组':'选中本组'}</button>
+  <button className="flat" onClick={()=>setChannels(all?channels.filter(id=>!ids.includes(id)):[...new Set([...channels,...ids])])}>{atlasLocale.t(group.name)} · {all?'取消本组':'选中本组'}</button>
   <div className="industryGrid">{group.feeds.map(f=>{
   const on=channels.includes(f.id),report=newsData.reports?.find(r=>r.name===f.name)
   return <label key={f.id} title={f.url} className={on?'on':''}><input type="checkbox" checked={on} onChange={()=>setChannels(on?channels.filter(id=>id!==f.id):[...channels,f.id])}/>
-   <span>{f.name}<small>{f.category}{report&&' · '+(report.error?'采集失败':report.count+' 条')}</small></span>
+   <span>{f.name}<small>{atlasLocale.t(f.category)}{report&&' · '+(report.error?'采集失败':report.count+' 条')}</small></span>
   </label>
  })}</div></div>
  })}
@@ -357,7 +360,7 @@ function CachedNewsFeed(){
  </div>
  </div>
  <div className="newsOptions"><label>{mode==='ai'?'关注方向检索词':'学术检索词'}<input maxLength={120} value={query} onChange={e=>edit(e.target.value)} placeholder="例如 decentralized federated learning"/></label>
- <label hidden={mode==='ai'}>免费来源采集<select value={hours} onChange={e=>frequency(+e.target.value)}>{[0,6,24,168].map((n,i)=><option key={n} value={n}>{['仅手动','每 6 小时','每天','每周'][i]}</option>)}</select></label></div>
+ <label hidden={mode==='ai'}>免费来源采集<select value={hours} onChange={e=>frequency(+e.target.value)}>{[0,6,24,168].map((n,i)=><option key={n} value={n}>{atlasLocale.t(['仅手动','每 6 小时','每天','每周'][i])}</option>)}</select></label></div>
  <div className="row">{state.topics.slice(0,6).map((p,i)=><button className="flat" key={i} onClick={()=>edit(queries.get(p.at(-1))||p.at(-1))}>{p.at(-1)}</button>)}</div>
  <label hidden={mode==='ai'}>RSS / Atom 订阅<textarea rows={2} value={rss} onChange={e=>feeds(e.target.value)} placeholder="可选 · 每行一个公开 HTTPS 地址，最多 5 个"/></label>
  <label className="newsAuto"><input type="checkbox" checked={daily} onChange={e=>setDaily(e.target.checked)}/>每日推荐 · 应用内提醒</label>
@@ -373,7 +376,7 @@ function CachedNewsFeed(){
  <small hidden={mode==='ai'}>检索词发送至 arXiv、OpenAlex 和 Crossref，留空仅采集已选资讯及自定义订阅。停用来源会移除对应普通缓存。自动采集在运行时执行，启动后补检。</small>
  </fieldset>}
  {newsError&&<p role="alert">{newsError}</p>}
- {config&&<div className="pressMeta"><small>{[config.query,config.search?.mode==='ai'?'仅 DeepSeek 搜索':config.search?'混合采集':'仅免费来源',config.search?'今日预留 '+meterDisplay():''].filter(Boolean).join(' · ')}　/　{config.search?.mode==='ai'?(config.search.auto?'定时搜索':'手动搜索'):config.hours?'常规每 '+config.hours+' 小时':'常规手动'}{config.social&&config.search?.mode!=='ai'?(config.social.auto?' · X 独立更新':' · X 手动'):''}　/　{newsData.updated?'最近更新 '+new Date(newsData.updated).toLocaleString():'暂无成功更新'}</small>
+ {config&&<div className="pressMeta"><small>{[config.query,atlasLocale.t(config.search?.mode==='ai'?'仅 DeepSeek 搜索':config.search?'混合采集':'仅免费来源'),config.search?atlasLocale.t('今日预留')+' '+meterDisplay():''].filter(Boolean).join(' · ')}　/　{config.search?.mode==='ai'?(config.search.auto?'定时搜索':'手动搜索'):config.hours?'常规每 '+config.hours+' 小时':'常规手动'}{config.social&&config.search?.mode!=='ai'?(config.social.auto?' · X 独立更新':' · X 手动'):''}　/　{newsData.updated?'最近更新 '+new Date(newsData.updated).toLocaleString():'暂无成功更新'}</small>
  {newsData.reports?<details className="newsStatus"><summary>采集记录 · {newsData.reports.length} 个来源 · {newsData.reports.filter(r=>r.error).length} 个失败　{new Date(newsData.lastCheck||newsData.attempt).toLocaleString()}</summary>
  {newsData.reports.map((r,i)=><div key={i}>{r.name}　{r.at?new Date(r.at).toLocaleString():''}　{r.error?(r.error+(items.some(i=>i.sources.includes(r.name))?' · 显示缓存':' · 暂无缓存')):r.count+' 条'}{!r.error&&items.some(item=>item.sources.includes(r.name))&&<button className="flat" onClick={()=>{chooseChannel('今日精选');pick(r.name);setPage(1)}}>只看此来源 ↘</button>}</div>)}</details>:<div className="newsStatus">{newsData.status.join('　 ·　 ')}</div>}</div>}
  {config?.search&&searchLimitReached(config)&&<small role="status">今日搜索预算已用完，付费采集暂停至明天。</small>}
@@ -382,8 +385,11 @@ function CachedNewsFeed(){
  {newsWriting&&<small role="status">正在整理中文标题与解读…</small>}
  {(newsRunning||newsWriting)&&<div className="newsPulse"/>}
  {failedSocial.length>0&&!newsRunning&&<small role="status">X 动态与额度重置有 {failedSocial.length} 个来源未能更新，请查看采集记录。失败来源仅显示已有缓存。</small>}
+ {!open&&channel==='今日精选'&&watch.length>0&&<details className="dailyPicks">
+ <summary>学者与团队 · {watchCount?watchCount+' 篇未读':'全部已读'} · 共 {watch.length} 篇</summary>
+ <WatchFeed compact/></details>}
  {signal&&!open&&channel==='今日精选'&&filter==='全部'&&<button className="resetSignal" onClick={()=>newsDetail(signal)}><b>{resetSignal(signal)}</b><span>{signal.title}</span><small>{signal.sources[0]} · {new Date(signal.date).toLocaleString()} ↗</small></button>}
- <div className="channelBar">{[...newsChannels,...(config?.social?['X 动态']:[]),'我的收藏'].map(name=><button key={name} aria-pressed={channel===name} onClick={()=>{chooseChannel(name);focusTopic('');pick('全部');setPage(1)}}>{name}</button>)}</div>
+ <div className="channelBar">{[...newsChannels,...(config?.social?['X 动态']:[]),'我的收藏'].map(name=><button key={name} aria-pressed={channel===name} onClick={()=>{chooseChannel(name);focusTopic('');pick('全部');setPage(1)}}>{name==='我的关注'?'关注主题':atlasLocale.t(name)}</button>)}</div>
  {following&&<NewsTopics empty={!list.length} active={activeTopic} select={v=>{focusTopic(v);pick('全部');setPage(1)}}/>}
  {!open&&config?.pushTime&&newsData.daily&&channel==='今日精选'&&filter==='全部'&&<details className="dailyPicks">
  <summary>每日推荐 · {new Date(newsData.daily.slot).toLocaleDateString()}　{picks.length?picks.length+' 条':'暂无可展示的新内容'}</summary>
@@ -394,18 +400,14 @@ function CachedNewsFeed(){
  {!!list.length&&<HotList items={following?list.map(r=>r.item):events}/>}
  <div className="pressList">
  {!!list.length&&<h2 ref={stream} tabIndex={-1} className="streamHeading">{channel==='今日精选'?'新闻速览':channel}<small aria-live="polite">{start+1}–{end} / 共 {list.length} 条</small>{total>1&&<span className="streamSwitch"><button aria-label="上一页" disabled={page===1} onClick={()=>turn(page-1)}>‹</button>{page} / {total}<button aria-label="下一页" disabled={page===total} onClick={()=>turn(page+1)}>›</button></span>}</h2>}
- {!!items.length&&<nav><button className={personal?'active':'flat'} onClick={()=>{sort(true);setPage(1)}}>为你推荐</button><button className={!personal?'active':'flat'} onClick={()=>{sort(false);setPage(1)}}>最新</button><span className="space"/>{[...new Set(['全部','arXiv','OpenAlex','Crossref','RSS',filter])].map(v=><button key={v} className={v===filter?'active':'flat'} onClick={()=>{pick(v);setPage(1)}}>{v}</button>)}</nav>}
+ {!!items.length&&<nav><button className={personal?'active':'flat'} onClick={()=>{sort(true);setPage(1)}}>为你推荐</button><button className={!personal?'active':'flat'} onClick={()=>{sort(false);setPage(1)}}>最新</button><span className="space"/>{[...new Set(['全部','arXiv','OpenAlex','Crossref','RSS',filter])].map(v=><button key={v} className={v===filter?'active':'flat'} onClick={()=>{pick(v);setPage(1)}}>{v==='全部'?atlasLocale.t(v):v}</button>)}</nav>}
  {personal&&channel==='今日精选'&&filter==='全部'&&list.some(r=>r.highlight)&&<small className="mixNote">{state.mode||'均衡'} · 按时效、研究兴趣和近期阅读排序，可在文献的智能推荐页调整偏好</small>}
  {rows.map(({item:i,hits,highlight,signal,seen},n)=>{return <button key={i.url} className={'newsStory'+(!n?' headline':'')} onClick={()=>newsDetail(i)}>
  <small>{seen&&'已读　/　'}{resetSignal(i)&&resetSignal(i)+'　'}{highlight?'拓展阅读　/　':!n?(personal&&hits.length?'推荐　/　':personal?'精选　/　':'最新　/　'):''}{reportLabel(i)}　 {newsDate(i.date)}</small>
  {coverLink(i.cover)&&<Cover item={i}/>}<strong title={i.title}>{newsHeadline(newsData,i)} ↗</strong>{hits.length>0?<em>{hits[0].group} · {hits[0].label.slice(0,60)}</em>:signal&&signal.recent>1&&<em>{signal.reason}</em>}<span>{storyPreview(newsData,i)}</span></button>})}
  {!list.length&&!newsRunning&&following&&<p>{filter!=='全部'?'该来源暂无匹配，试试切换到「全部」。':activeTopic?'暂未采集到与「'+activeTopic+'」相关的新闻。':'暂无匹配新闻。添加感兴趣的主题，或在订阅设置里调整采集来源。'}</p>}
  {!list.length&&!newsRunning&&!following&&<p>{favorites?'在新闻详情中点击「收藏」，即可在这里长期保留。':config?'当前没有可显示的新闻，请检查来源状态或调整订阅。':'选择关注方向或填写订阅地址，保存后开始采集。'}</p>}
-  {total>1&&<nav className="streamPages" aria-label="新闻分页">
- <button disabled={page===1} onClick={()=>turn(page-1)}>上一页</button>
- {numbers.map((v,n)=><React.Fragment key={v}>{n>0&&v>numbers[n-1]+1&&<span>…</span>}
- <button aria-label={"第 "+v+" 页"} aria-current={page===v?"page":undefined} disabled={v===page} onClick={()=>turn(v)}>{v}</button></React.Fragment>)}
- <button disabled={page===total} onClick={()=>turn(page+1)}>下一页</button></nav>}
+ <WorkspacePager label="新闻分页" page={page} total={total} turn={turn}/>
  </div></div>
  </section>
 }

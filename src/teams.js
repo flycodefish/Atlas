@@ -316,9 +316,23 @@ function watchMerge(state,results,now){
  const radar={items:[...rows.map(r=>r.item),...old.items].slice(0,300),runs:[run,...old.runs].slice(0,30)}
  return {...state,teams,radar,papers:[...rows.map(r=>r.paper),...state.papers]}
 }
-function watchBrief(state){
+function watchRows(state){
  const items=state.radar?.items||[]
- const rows=items.map(x=>({x,p:state.papers.find(p=>watchPaperKey(p)===watchItemKey(x))})).filter(r=>r.p)
+ if(!items.length)return []
+ const papers=new Map(state.papers.map(p=>[watchPaperKey(p),p]))
+ const rows=new Map()
+ for(const item of items){
+  const key=watchItemKey(item),p=papers.get(key)
+  if(!p)continue
+  const prior=rows.get(key)?.x
+  const latest=prior&&prior.at>item.at?prior:item
+  const from=[...new Set([...(prior?.from||[]),...item.from])]
+  rows.set(key,{p,x:{...latest,from,unread:!!(prior?.unread||item.unread)}})
+ }
+ return [...rows.values()].sort((a,b)=>Number(b.x.unread)-Number(a.x.unread)||new Date(b.x.at)-new Date(a.x.at))
+}
+function watchBrief(state){
+ const rows=watchRows(state)
  rows.sort((a,b)=>Number(b.x.unread)-Number(a.x.unread)||b.x.from.length-a.x.from.length||b.x.published.localeCompare(a.x.published))
  return rows.slice(0,12)
 }

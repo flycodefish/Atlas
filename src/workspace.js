@@ -1,4 +1,4 @@
-const portableFields=['briefing','researchUpdates','portrait','entityIndex','watchDigest','radar','dossiers','opportunities','profiles','folders','personal','teams','teamNotes','step','path','topics','papers','blocked','people','bio','name','role','mode','appearance','batches','suggestions','digest']
+const portableFields=['labelCatalog','mapDefinitions','briefing','researchUpdates','portrait','entityIndex','watchDigest','radar','dossiers','opportunities','profiles','folders','personal','teams','teamNotes','step','path','topics','papers','blocked','people','bio','name','role','mode','appearance','batches','suggestions','digest']
 function ensureIds(state){
  for(const p of state.papers)if(!p._id)p._id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
  return state
@@ -17,6 +17,8 @@ function unpack(raw){
  const paths=x=>Array.isArray(x)&&x.every(path)
  const check=(ok,field)=>{if(!ok)throw Error('工作空间格式有误 · '+field)}
  check(d.step===5&&path(d.path)&&paths(d.topics)&&strings(d.blocked)&&Array.isArray(d.papers),'基本信息')
+ if(d.labelCatalog!==undefined)check(Array.isArray(d.labelCatalog)&&d.labelCatalog.every(x=>x&&['problem','method'].includes(x.kind)&&str(x.name)&&x.name.trim()&&x.name.length<=120&&strings(x.groups)&&x.groups.length>0&&x.groups.length<=(x.kind==='problem'?1:12)&&x.groups.every(v=>v.trim()&&v.length<=120)),'标注分组')
+ if(d.mapDefinitions!==undefined)check(Array.isArray(d.mapDefinitions)&&d.mapDefinitions.every(x=>x&&path(x.path)&&str(x.text)&&x.text.length<=600),'方向定义')
  if(d.briefing!==undefined)check(validBriefing(d.briefing),'科研简报')
  if(d.researchUpdates!==undefined){
   const log=d.researchUpdates
@@ -74,6 +76,7 @@ const ids=new Set()
   if(a.unstated!==undefined)check(strings(a.unstated)&&a.unstated.every(label=>['关键假设','主要局限'].includes(label)&&!a.fields.some(f=>f.label===label)),'摘要未提及项')
   if(a.boundaryModel!==undefined)check(str(a.boundaryModel)&&str(a.boundaryAt),'补查记录')
  }
+ if(p.referenceDois)check(strings(p.referenceDois),'参考文献 DOI')
  if(p.concepts)check(strings(p.concepts.problem)&&strings(p.concepts.method),'问题与技术标注')
  if(p.identityEdits)check(Array.isArray(p.identityEdits)&&p.identityEdits.every(v=>v&&Number.isInteger(v.index)&&p.authors[v.index]===v.raw&&[v.raw,v.name,v.id,v.at,v.note].every(str)&&(!v.orgs||strings(v.orgs))),'身份校正')
  if(p.scholarMeta){

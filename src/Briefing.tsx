@@ -39,7 +39,7 @@ function Briefing(){
  const id=i=>i.to+'-'+i.manual
  const issue=config.issues.find(i=>id(i)===selected)||config.issues[0]
  const stamp=t=>new Date(t).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
- const label=i=>(i.manual?'手动':'定期')+(i.hours===24?'日报':'周报')+' · '+stamp(i.to)
+ const label=i=>atlasLocale.t((i.manual?'手动':'定期')+(i.hours===24?'日报':'周报'))+' · '+stamp(i.to)
  const rows=issue&&open?issueRows(s,newsData,queries,issue):[]
  async function generate(hours:number){
   if(await saveBrief(hours,true)){pick('');toggle(true)}
@@ -50,7 +50,7 @@ function Briefing(){
  {briefError&&<p role="alert">{briefError}</p>}
  {open&&<>
  <label>新闻与简报偏好　<select aria-label="新闻与简报偏好" disabled={savingMode||briefBusy} value={(s as any).mode||'均衡'} onChange={e=>setMode(e.target.value)}>
- {['专注','均衡','跨领域探索'].map(mode=><option key={mode}>{mode}</option>)}</select></label>
+ {['专注','均衡','跨领域探索'].map(mode=><option key={mode} value={mode}>{atlasLocale.t(mode)}</option>)}</select></label>
  <div className="row">
  <select aria-label="简报频率" disabled={briefBusy} value={config.hours} onChange={async e=>{if(await saveBrief(+e.target.value,false))pick('')}}>
  <option value="0">仅手动</option><option value="24">每日自动生成</option><option value="168">每周自动生成</option></select>
@@ -62,14 +62,14 @@ function Briefing(){
  <select aria-label="简报历史" value={id(issue)} onChange={e=>pick(e.target.value)}>{config.issues.map(i=><option key={id(i)} value={id(i)}>{label(i)}</option>)}</select>
  <small>{stamp(issue.from)} 至 {stamp(issue.to)}</small></div>
  {rows.length>0&&<><h3>本期精选 · {rows.length} 条</h3>
- <p>{['研究变化','关注成果','团队动态','匹配新闻','行业热点'].map(k=>[k,rows.filter(g=>g.some(v=>v.kind===k)).length]).filter(v=>v[1]).map(v=>v.join(' ')).join('　 /　 ')}</p></>}
+ <p>{['研究变化','关注成果','团队动态','匹配新闻','行业热点'].map(k=>[atlasLocale.t(k),rows.filter(g=>g.some(v=>v.kind===k)).length]).filter(v=>v[1]).map(v=>v.join(' ')).join('　 /　 ')}</p></>}
  {!issue.groups.length&&<p>本期没有匹配的新增记录。可检查新闻订阅和关注动态的查新状态。</p>}
  {rows.length<issue.groups.length&&<p>部分来源已变化、已忽略或不可用，对应条目已隐藏。</p>}
  {rows.map((group,n)=>{
   const lead=group[0],ai=group.find(r=>r.ai)?.ai
   const paper=group.find(r=>r.p)?.p,item=group.find(r=>r.item)?.item
   return <article key={lead.key}>
-   <small>{n===0?'优先阅读　/　':''}{[...new Set(group.map(r=>r.kind))].join(' · ')}　{stamp(lead.at)}</small>
+   <small>{n===0?'优先阅读　/　':''}{[...new Set(group.map(r=>atlasLocale.t(r.kind)))].join(' · ')}　{stamp(lead.at)}</small>
    <h3>{lead.title}</h3>
    <p>{[...new Set(group.map(r=>r.reason))].join('　·　')}</p>
    {ai?<details><summary>AI {ai.kind||'摘要'} · {ai.text||ai.summary}</summary>{ai.evidence?ai.evidence.map(e=><blockquote key={e.id}>{eventInputs(item)[e.id-1]?.source} · {e.quote}</blockquote>):<blockquote>{ai.quote}</blockquote>}{ai.uncertain&&<p>待核实 · {ai.uncertain}</p>}</details>:

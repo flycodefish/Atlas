@@ -38,3 +38,24 @@ assert.equal(partial.radar.runs[0].failed.length,1)
 assert.equal(partial.papers.length,3)
 c.academic=async url=>{assert.match(url,/from_publication_date:2026-09-22/);assert.ok(!url.includes('Lee'));return {results:[works[0]]}}
 c.watchFetch({ids:people.map(a=>a.id)},now).then(rows=>assert.equal(rows.length,1)).catch(e=>{console.error(e);process.exitCode=1})
+
+{
+ const a={doi:'10.1/base',at:1,from:['Lee'],unread:true}
+ const b={...a,at:2,from:['Lee','Team'],unread:false}
+ const entries=c.watchRows({papers:[original],radar:{items:[a,b,{...a,doi:'10.1/removed'}]}})
+ assert.equal(entries.length,1)
+ assert.equal(entries[0].x.unread,true)
+ assert.equal(entries[0].x.at,2)
+ assert.deepEqual([...entries[0].x.from],['Lee','Team'])
+ assert.equal(b.unread,false)
+}
+
+{
+ const pending={...original,rank:'候选'}
+ const state={papers:[pending],radar:{items:[{doi:original.doi,unread:true},{doi:'10.1/other',unread:true}]}}
+ const copy=structuredClone(state)
+ c.acceptPaper(copy,copy.papers[0],'核心')
+ assert.equal(copy.papers[0].rank,'核心')
+ assert.deepEqual(copy.radar.items.map(x=>x.unread),[false,true])
+ assert.equal(state.radar.items[0].unread,true)
+}

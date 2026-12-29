@@ -5,5 +5,5 @@ if (!(Test-Path node_modules/typescript) -and (Test-Path atlas.local.json)) {
  if (!$env:ATLAS_TS) { $env:ATLAS_TS=(Get-Item $localBuild.typescript | Select-Object -First 1).FullName }
  if (!$env:ATLAS_REACT) { $env:ATLAS_REACT=$localBuild.react }
 }
-node scripts/build.mjs
+if ($DevMode) { node scripts/build.mjs --dev } else { node scripts/build.mjs }
 if($LASTEXITCODE){throw 'Frontend build failed'}

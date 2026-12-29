@@ -10,7 +10,7 @@ const summaries=new Map(Object.entries({
  '收敛分析':'网络连通性和数据分布会怎样影响模型趋于稳定的速度？'
 }))
 function explore(){
- return '<div id="universe"><canvas id="links"></canvas><div id="branches"></div><div id="branchRail" hidden aria-hidden="true"><i></i></div><div id="trail"></div><section id="info"></section><div id="hint">拖动平移　 /　滚轮缩放　 /　双击空白复位</div><div id="tools"><button title="返回上一级" id="back">↶</button><button title="缩小" id="less">−</button><small id="scale"></small><button title="放大" id="more">＋</button><button title="居中" id="home">◎</button><button id="full" title="全屏 · F11">⛶</button></div><aside inert id="drawer"></aside></div>'
+ return '<div id="universe"><canvas id="links"></canvas><div id="branches"></div><div id="branchRail" hidden aria-hidden="true"><i></i></div><div id="trail"></div><section id="info"></section><div id="hint">拖动平移　 /　滚轮缩放　 /　双击空白复位</div><div id="tools"><button title="返回上一级 · Alt + ←" id="back">↶</button><button title="缩小" id="less">−</button><small id="scale"></small><button title="放大" id="more">＋</button><button title="居中" id="home">居中</button><button id="full" title="全屏 · F11">全屏</button></div><aside inert id="drawer"></aside></div>'
 }
 function leaveTree(){
  if(!scene)return
@@ -20,12 +20,27 @@ function leaveTree(){
 }
 function fullscreen(on){
  document.body.classList.toggle('full',on)
- $('#full').textContent=on?'↙':'⛶'
+ $('#full').textContent=on?'退出全屏':'全屏'
  $('#full').title=on?'退出全屏 · Esc':'全屏 · F11'
  send('fullscreen',on?'on':'off')
 }
 function wakeTree(g){
  if(g&&g===scene&&!g.frame&&!document.hidden)g.frame=requestAnimationFrame(tick)
+}
+function backInExplorer(g){
+ if($('#drawer').classList.contains('open'))return closeDrawer()
+ if(g.lens==='match'){
+  if(!g.matchFilter)return toggleDirectionMatch(g)
+  g.matchFilter='';g.offset=0;return focusTree()
+ }
+ if(g.labelGroup&&['problem','method'].includes(g.lens)){
+  g.labelGroup='';g.flatLabels=false;g.offset=0;g.anchor=''
+  return focusTree()
+ }
+ if(g.global)return document.querySelector('[data-camera=local]').click()
+ if(s.path.length>1)return go(s.path.slice(0,-1))
+ if(g.lens&&g.lens!=='field')return document.querySelector('[data-view=field]').click()
+ g.reset()
 }
 function mountTree(){
  const el=$('#branches'),events=new AbortController()
@@ -65,7 +80,7 @@ function mountTree(){
  $('#home').onclick=reset
  $('#more').onclick=()=>zoom(1.22)
  $('#less').onclick=()=>zoom(1/1.22)
- $('#back').onclick=()=>{if(g.global)zoomPath(g,s.path);else if(s.path.length>1)go(s.path.slice(0,-1))}
+ $('#back').onclick=()=>backInExplorer(g)
  $('#full').onclick=()=>fullscreen(!document.body.classList.contains('full'))
  window.addEventListener('keydown',e=>{
   if(g.stream&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!document.querySelector('dialog[open],#drawer.open')&&
@@ -74,11 +89,17 @@ function mountTree(){
    if(jump!==undefined){e.preventDefault();g.stream.scroll(jump);return}
   }
   if(s.step===5&&e.ctrlKey&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){
-   e.preventDefault();openMapEditor(g,g.index.root);return
+   e.preventDefault();openMapSearch(g);return
+  }
+  if(document.querySelector('dialog[open]'))return
+  if(s.step===5&&e.altKey&&e.key==='ArrowLeft'&&!e.target.closest('input,textarea,select,[contenteditable]')){
+   e.preventDefault();backInExplorer(g);return
   }
   if(e.key==='F11'){e.preventDefault();$('#full').click()}
   if(e.key==='Escape'){
-   if($('#drawer').classList.contains('open'))closeDrawer()
+   const layers=$('#mapLayers')
+   if(layers&&!layers.hidden){layers.hidden=true;$('#layerToggle').focus()}
+   else if($('#drawer').classList.contains('open'))closeDrawer()
    else if(document.body.classList.contains('full'))fullscreen(false)
    else reset()
   }
@@ -90,7 +111,7 @@ function mountTree(){
 function closeDrawer(){$('#drawer').classList.remove('open');$('#drawer').inert=true}
 function details(){
  const d=$('#drawer')
- if(s.step===5){stopClock(scene);syncClock(scene);d.innerHTML=explorerProfile(scene)}
+ if(s.step===5){stopClock(scene);syncClock(scene);scene.profilePage=0;d.innerHTML=explorerProfile(scene)}
  d.inert=false;d.classList.add('open');d.scrollTop=0
 }
 function focusTree(resize=false){
@@ -101,7 +122,7 @@ function focusTree(resize=false){
  }
  const key=JSON.stringify(s.path),changed=g.key!==key,first=!g.key
  if(changed){Object.assign(g,{tx:0,ty:0,tz:1,key});closeDrawer()}
- if(changed){g.limit=30;g.offset=0;stopClock(g)}
+ if(changed){g.profilePage=0;g.offset=0;stopClock(g)}
  if(s.step===5)prepareResearch(g,resize)
  const kids=s.step===5?[]:children()
  if(!resize&&s.step!==5){
@@ -128,7 +149,7 @@ function focusTree(resize=false){
   let n=g.nodes.get(id)
   if(!n){
    const b=document.createElement('button')
-   b.innerHTML='<i></i><span>'+esc(path.at(-1))+'</span>';b.title=path.at(-1)
+   b.innerHTML='<i></i><span>'+esc(setupTopic(path))+'</span>';b.title=setupTopic(path)
    b.onclick=()=>{if(id===scene.key)details();else {go(path);if(s.step!==2&&!children().length)details()}}
    $('#branches').append(b)
    n={b,x:first?X:parent?.x??rootX,y:first?Y:parent?.y??mid,a:first?1:0}

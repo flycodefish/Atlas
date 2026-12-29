@@ -85,7 +85,11 @@ function Extraction({p,dialog,target}:any){
 function ResearchHome({g,path,dialog}:any){
  const state:any=s
  const {version,busy,msg,setMsg,run}=useResearch()
- const [view,select]=React.useState('研究概览')
+ const [view,setView]=React.useState('研究概览')
+ const sections=[['研究概览','研究概览','发表趋势','学者与团队'],['文献分析','论文分析','方法对比'],['问题与路线','问题与方案','技术演进'],['研究探索','研究机会'],['研究报告','方向报告']]
+ const active=sections.find(row=>row.slice(1).includes(view))!
+ const last=React.useRef<Record<string,string>>({})
+ function select(next:string){last.current[active[0]]=view;if(view!==next){play(false);setView(next)}}
  const [sample,setSample]=React.useState<string[]|null>(null)
  const [comparison,compare]=React.useState<string[]|null>(null)
  const [dimensions,dimension]=React.useState<string[]>(researchFields.slice())
@@ -117,7 +121,7 @@ function ResearchHome({g,path,dialog}:any){
  const pending=ranked.filter(p=>['待分析','内容已变化'].includes(stats.get(p) as string)).slice(0,5)
  const years=Array.from(new Set<number>(papers.map(paperYear).filter(Boolean))).sort((a,b)=>a-b)
  const bins=years.map(y=>papers.filter(p=>paperYear(p)===y).length)
- const filtered=ranked.filter(p=>(!year||paperYear(p)===year)&&(filter==='全部'||stats.get(p)===filter)&&p.title.toLowerCase().includes(term.toLowerCase()))
+ const filtered=view==='发表趋势'?ranked.filter(p=>!year||paperYear(p)===year):ranked.filter(p=>(filter==='全部'||stats.get(p)===filter)&&p.title.toLowerCase().includes(term.toLowerCase()))
  React.useEffect(()=>{
   if(!playing)return
   const timer=setInterval(()=>pick(y=>years[(years.indexOf(y)+1)%years.length]),2200)
@@ -139,13 +143,17 @@ function ResearchHome({g,path,dialog}:any){
   }
   setMsg('已完成 '+done+' 篇。'+failed)
  }
+ const keys=view==='方法对比'?comparison:view==='研究机会'?sample:null
+ const context=keys?.length?papers.filter(p=>keys.includes(workId(p))):['论文分析','发表趋势'].includes(view)?filtered:papers
+ const intent:Record<string,string>={'发表趋势':'概括不同年份的主题变化','方法对比':'比较方法、假设和实验条件','学者与团队':'梳理合作线索，注明重名风险','问题与方案':'哪些问题有多种解决方案？','技术演进':'梳理技术路线随时间的变化','研究机会':'提出一个可验证的研究问题和对照方案'}
  return <><header><button onClick={()=>dialog.close()}>← 地图</button><span>{path.join('　›　')}</span><span className="space"/>
- <button onClick={()=>openAssistant({name:'方向主页',path,papers})}>✦ AI 助手</button></header>
+ <button disabled={!context.length} title={view+' · '+context.length+' 篇'} onClick={()=>openAssistant({name:view,path,papers:context,prompt:'根据当前范围的本地论文，'+(intent[view]||'归纳主要发现和证据不足之处')})}>✦ AI 助手</button></header>
  <section>
  <div className="eyebrow">RESEARCH　 /　 {timeScope(g)}</div>
  <h1>{path.at(-1)}</h1>
  <p>收录 {papers.length} 篇　 ·　核心 {papers.filter(p=>p.rank==='核心').length} 篇　 ·　重复合作组 {groups.length} 个　 ·　{state.topics.some((p:any)=>samePath(p,path))?'已关注':'未关注'}</p>
- <nav>{['研究概览','论文分析','发表趋势','学者与团队','技术演进','方法对比','研究机会','问题与方案','方向报告'].map(v=><button key={v} className={v===view?'active':''} onClick={()=>{select(v);pick(0);play(false);setFilter('全部');search('')}}>{v}</button>)}</nav>
+ <nav aria-label="方向主页">{sections.map(row=><button key={row[0]} className={active===row?'active':''} aria-pressed={active===row} onClick={()=>select(last.current[row[0]]||row[1])}>{atlasLocale.t(row[0])}</button>)}</nav>
+ {active.length>2&&<div className="matrixTabs">{active.slice(1).map(v=><button key={v} aria-pressed={v===view} onClick={()=>select(v)}>{atlasLocale.t(v)}</button>)}</div>}
  <output role="status">{msg}</output>
  {view==='方向报告'&&<DirectionReport {...{path,g,select,version}}/>}
  {view==='问题与方案'&&<Solutions {...{g,path,dialog,index,select}}/>}
@@ -178,7 +186,7 @@ function ResearchHome({g,path,dialog}:any){
  <button onClick={()=>{pick(0);play(false)}}>全部年份</button>
  <small>　缺少年份 {papers.length-bins.reduce((a,b)=>a+b,0)} 篇</small>
  <h3>{year||'全部'} · {filtered.length} 篇</h3>{filtered.slice(0,limit).map(link)}</>}
- {view==='学者与团队'&&<div className="researchCols"><div><h3>常见署名</h3>{idx.graph.ranking.slice(0,30).map((a:any)=><details key={a.id}><summary>{a.name} · {a.records.length} 篇</summary>{a.records.map((r:any)=>link(r.paper))}</details>)}</div>
+ {view==='学者与团队'&&<div className="researchCols"><div><button onClick={()=>networkPanel(papers)}>查看合作网络</button><h3>常见署名</h3>{idx.graph.ranking.slice(0,30).map((a:any)=><details key={a.id}><summary>{a.name} · {a.records.length} 篇</summary><button onClick={()=>openDossier(a.id)}>学者档案 ↗</button>{a.records.map((r:any)=>link(r.paper))}</details>)}</div>
  <div><h3>重复合作线索</h3><p>依据共同署名推测，团队身份尚需核实。</p>{groups.slice(0,20).map((t:any)=><details key={JSON.stringify(t.ids)}><summary>{t.ids.map((id:string)=>idx.graph.people.get(id).name).join(' · ')}　{t.records.length} 篇</summary>{t.records.map((r:any)=>link(r.paper))}</details>)}</div></div>}
  {view==='论文分析'&&<>
  <h3>结构化提取</h3>
@@ -187,7 +195,7 @@ function ResearchHome({g,path,dialog}:any){
  {pending.some(p=>p.analysis)&&<p>更新后假设与局限需重新审核，其他字段仅保留引文和提取值均未改变的审核结果。</p>}
  <button className="primary" disabled={busy||!pending.length} onClick={()=>run(batch)}>分析下一批 · {pending.length} 篇</button>
  <input placeholder="在当前方向搜索标题" value={term} onChange={e=>search(e.target.value)}/>
- {['全部','待分析','内容已变化','已分析','缺少摘要'].map(v=><button key={v} className={filter===v?'active':''} onClick={()=>setFilter(v)}>{v} · {v==='全部'?papers.length:papers.filter(p=>stats.get(p)===v).length}</button>)}
+ {['全部','待分析','内容已变化','已分析','缺少摘要'].map(v=><button key={v} className={filter===v?'active':''} onClick={()=>setFilter(v)}>{atlasLocale.t(v)} · {v==='全部'?papers.length:papers.filter(p=>stats.get(p)===v).length}</button>)}
  {filtered.slice(0,limit).map(p=><div className="paperLine" key={workId(p)}>{link(p)}<button onClick={()=>openExtraction(p)}>{stats.get(p) as string} ↗</button></div>)}</>}
  {['论文分析','发表趋势'].includes(view)&&filtered.length>limit&&<button onClick={()=>more(limit+30)}>查看更多</button>}
  </section></>

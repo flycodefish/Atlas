@@ -143,8 +143,8 @@ function evolutionData(papers,concepts){
  for(const p of papers){
   for(const l of p.citationLinks||[]){
    const other=doi.get(normDOI(l.doi))
-   if(l.direction==='引用它')edge(other,p,'引用','OpenAlex')
-   else if(l.direction==='参考文献')edge(p,other,'引用','OpenAlex')
+   if(l.direction==='引用它')edge(other,p,'引用',l.source||'OpenAlex')
+   else if(l.direction==='参考文献')edge(p,other,'引用',l.source||'OpenAlex')
   }
   for(const row of p.lineage||[])edge(ids.get(row.target),p,row.kind,row.note,true)
  }

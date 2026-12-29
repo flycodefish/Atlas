@@ -7,6 +7,7 @@ test('first launch only pulls valid cloud snapshots and keeps local secrets',asy
   call:async op=>{calls.push(op);return op==='connect'?'{"id":"1"}':JSON.stringify(c.remote)},
   remember:info=>{c.info=info},snapshotData:JSON.stringify,location:{reload(){calls.push('reload')}},
   send:async(op,data)=>{calls.push(op);c.result=JSON.parse(data)}}
+ c.atlasLocale=require('./helpers/zh-locale.cjs')
  vm.runInNewContext(fs.readFileSync('src/workspace.js','utf8')+'\n'+pull,c)
  c.remote=null
  await assert.rejects(c.pull(),/workspace.atlas/)

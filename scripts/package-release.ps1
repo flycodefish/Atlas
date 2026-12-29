@@ -1,5 +1,6 @@
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
+if (Select-String -LiteralPath 'dist/shell.js' -SimpleMatch 'window.AtlasImportTools' -Quiet) { throw 'Build the production frontend before packaging.' }
 $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
 $files='Atlas.Desktop.exe','Atlas.Preview.exe','Atlas.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','apply-update.ps1'
 $folder=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))

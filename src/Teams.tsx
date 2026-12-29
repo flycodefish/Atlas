@@ -79,21 +79,22 @@ function Teams(){
  const adjacent=members.filter(m=>m.id!==main?.id).map(m=>({...m,n:records.filter(r=>r.ids.has(m.id)&&r.ids.has(main.id)).length})).filter(m=>m.n).sort((a,b)=>b.n-a.n)
  return <div className="labs">
  <div className="atlasPeople"><aside><input placeholder="筛选团队或成员" value={filter} onChange={e=>find(e.target.value)}/>
- <button className={following?"active":""} onClick={()=>onlyFollowed(!following)}>只看关注 · {labs.filter(t=>t.follow).length}</button>
+ <button aria-pressed={following} className={following?"active":""} onClick={()=>onlyFollowed(!following)}>只看关注 · {labs.filter(t=>t.follow).length}</button>
  <div className="roll">{labs.filter(t=>!following||t.follow).filter(t=>[t.name,...t.ids.map(id=>graph.people.get(id)?.name||id)].join(' ').toLowerCase().includes(filter.toLowerCase())).map(t=>{
  const n=t.history.filter(h=>h.unread).length
  return <button key={t.key} disabled={busy} className={t.key===lab.key?'active':''} onClick={()=>select(t,n?'日志':'概览')}>{t.follow?'★ ':''}{t.name}{n>0&&<b className="badge">{n}</b>}</button>
  })}</div><small>仅关注的团队提示未读。团队由重复署名推测，成员身份需另行核对。</small></aside>
  <section key={lab.key}>
  <div className="eyebrow">{lab.site?'个人维护 · 已附来源':'重复合作线索'}　 /　{records.length} 篇</div>
- <h2>{lab.name}</h2>
- <p>{lab.institution||'机构待核对'}　·　负责人 {lab.leader||'待核对'}<br/>{lab.site}</p>
- <button disabled={busy} onClick={()=>change(t=>{t.follow=!t.follow;journal(t,'个人操作',t.follow?'开始关注':'取消关注')})}>{lab.follow?'★ 已关注':'☆ 关注团队'}</button>
+ <div className="profileHead"><h2>{lab.name}</h2><div className="profileCommands"><ProfileFollow kind="团队" active={!!lab.follow} busy={busy} toggle={()=>change(t=>{t.follow=!t.follow;journal(t,'个人操作',t.follow?'开始关注':'取消关注')})}/>
+ <ActionMore label="更多团队操作">
  <button onClick={()=>editLab(!edit)}>编辑资料</button>
  {lab.follow&&<button title="使用最多 8 个作者 ID 从 OpenAlex 查询最近 50 项成果" disabled={busy||watchRunning} onClick={async()=>{
  lock(true);status('正在检查…')
  try{const n=await checkTeam(state,lab.key);status('发现 '+n+' 篇新候选');update()}catch(e){status(String(e))}finally{lock(false)}
  }}>检查更新</button>}
+ </ActionMore></div></div>
+ <p className="profileMeta">{lab.institution||"机构待核对"}　·　负责人 {lab.leader||"待核对"} {lab.site}</p>
  <p><small>最近变更　{lab.history.length?fmt(lab.history[0].at):'暂无'}　·　上次联网检查　{lab.checked?fmt(lab.checked):'未检查'}</small></p>
  {info&&<output>{info}</output>}
  {edit&&<form onSubmit={e=>{
@@ -109,8 +110,8 @@ function Teams(){
  <input name="institution" defaultValue={lab.institution} placeholder="所属机构"/>
  <input name="leader" defaultValue={lab.leader} placeholder="负责人"/>
  <input name="site" type="url" pattern="https://.+" defaultValue={lab.site} placeholder="官网 https://…"/>
- <button disabled={busy}>保存资料</button></form>}
- <div className="labTabs">{['概览','关系','演化','日志','成果','合作网络','AI 分析'].map(v=><button key={v} className={labView===v?'active':''} onClick={()=>view(v)}>{v==='关系'?'成员关系':v==='演化'?'研究演进':v==='日志'?'来源与日志':v==='成果'?'代表成果':v}{v==='日志'&&unread?' · '+unread:''}</button>)}</div>
+ <button disabled={busy} className="primary">保存资料</button></form>}
+ <div className="labTabs textNav">{['概览','关系','演化','日志','成果','合作网络','AI 分析'].map(v=><button key={v} className={labView===v?'active':''} onClick={()=>view(v)}>{v==='关系'?'成员关系':v==='演化'?'研究演进':v==='日志'?'来源与日志':v==='成果'?'代表成果':atlasLocale.t(v)}{v==='日志'&&unread?' · '+unread:''}</button>)}</div>
  {labView==='AI 分析'&&<LabAnalysis key={lab.key} {...{lab,records,busy,lock,change,update}}/>}
  {lab.follow&&(labView==='概览'||labView==='日志')&&<ObservationPanel id={'team:'+lab.key} label="分级更新"/>}
  {labView==='概览'&&<>
@@ -125,7 +126,7 @@ function Teams(){
  <h3>技术路线</h3>
  {methods.length?methods.map((c:any)=><details key={c.id}><summary>{c.name} · {c.papers.size} 篇</summary>{works(records.filter(r=>c.papers.has(r.paper)))}</details>):<small>当前没有技术路线标注。可在论文分析中审核提取结果。</small>}
  <h3>最近发表</h3>{works(latest.filter(r=>r.year).slice(0,3))}
- <h3>合作人员</h3>{members.map(m=><button key={m.id} onClick={()=>{focus(m.id);view('关系')}}>{m.name} · {lab.roles.find(r=>r.id===m.id)?.role||(m.stable?'持续合作候选':'共同署名')}</button>)}
+ <h3>合作人员</h3><div className="textChoices">{members.map(m=><button key={m.id} onClick={()=>{focus(m.id);view('关系')}}>{m.name} · {lab.roles.find(r=>r.id===m.id)?.role||(m.stable?'持续合作候选':'共同署名')}</button>)}</div>
  {lab.roles.map(r=><p key={r.id}>{r.name} · {r.role}<br/><small>{r.source||'个人判断，未附来源'}　{r.at?fmt(r.at):''}</small></p>)}
  <h3>{highlights.length?'代表作 · 按个人评级':'近期收录作品 · 按发表年份'}</h3>{works((highlights.length?highlights:[...records].sort((a,b)=>b.year-a.year)).slice(0,5))}
  </>}
@@ -134,7 +135,7 @@ function Teams(){
  <button onClick={()=>openDossier(main.id)}>学者档案 ↗</button>
  <button onClick={()=>window.dispatchEvent(new CustomEvent('atlas-scholar',{detail:main.id}))}>查看学者与署名 ↗</button>
  <p>{main.stable?'持续合作候选':'共同署名'} · {main.years.size} 个发表年份。身份标注由用户维护。</p>
- {members.map(m=><button className={m.id===main.id?'active':''} key={m.id} onClick={()=>focus(m.id)}>{m.name}</button>)}
+ <div className="textChoices">{members.map(m=><button className={m.id===main.id?'active':''} key={m.id} onClick={()=>focus(m.id)}>{m.name}</button>)}</div>
  <svg className="orbits" viewBox="0 0 660 330">{adjacent.slice(0,8).map((m,i)=>{
  const angle=i*2*Math.PI/Math.min(8,adjacent.length),x=330+210*Math.cos(angle),y=165+124*Math.sin(angle)
  return <g key={m.id} onClick={()=>focus(m.id)}><line x1={330} y1={165} x2={x} y2={y} stroke="var(--accent)" opacity=".45" strokeWidth={Math.min(6,m.n)}/><circle cx={x} cy={y} r="8" fill="var(--accent)"/><text x={x} y={y+24}>{m.name.slice(0,19)} · {m.n}</text></g>
@@ -149,9 +150,9 @@ function Teams(){
  journal(t,'个人核对',main.name+' · '+(old?.role||'未标注')+' → '+(role||'未标注')+' '+source)
  })
  }}>
- <select name="role" defaultValue={lab.roles.find(r=>r.id===main.id)?.role||''}><option value="">未标注</option>{['负责人','常驻成员','当前成员','历史成员','外部合作者','博士生','博士后','教师','非本团队'].map(r=><option key={r}>{r}</option>)}</select>
+ <select name="role" defaultValue={lab.roles.find(r=>r.id===main.id)?.role||''}><option value="">未标注</option>{['负责人','常驻成员','当前成员','历史成员','外部合作者','博士生','博士后','教师','非本团队'].map(r=><option key={r} value={r}>{atlasLocale.t(r)}</option>)}</select>
  <input name="source" type="url" pattern="https://.+" defaultValue={lab.roles.find(r=>r.id===main.id)?.source||''} placeholder="成员页或个人主页 https://…"/>
- <button disabled={busy}>保存身份标注</button></form>
+ <button disabled={busy} className="primary">保存身份标注</button></form>
  {works(records.filter(r=>r.ids.has(main.id)).slice(0,6))}</>}
  {labView==='演化'&&(year?<><h2>{year} · {active.length} 篇</h2>
  <input type="range" aria-label="选择发表年份" min={0} max={years.length-1} value={years.indexOf(year)} onChange={e=>slide(years[Number(e.target.value)])}/>

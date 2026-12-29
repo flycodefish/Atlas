@@ -175,6 +175,18 @@ async function inspectTarget(state,t,plan,now,api){
  }
  next.at=now
  if(next.errors.length)next.retry=now+3600000
- next.log=[...(changes.length?[{at:now,changes}]:[]),...(old.log||[])].slice(0,15)
+ const priorValues=[]
+ if(changes.length&&state.maintenance?.history!==false){
+  for(const field of ['metrics','people'])for(const [key,v] of Object.entries(old[field]||{})){
+   const current=next[field]?.[key]
+   if(!current||current.value!==v.value)priorValues.push({label:v.label||key,value:String(v.value)+(field==='metrics'?' 次引用':'')})
+  }
+  if(old.themes?.length&&old.themes.join()!==next.themes?.join())priorValues.push({label:'近期方向',value:old.themes.join('、')})
+  for(const site of old.sites||[]){
+   const current=next.sites?.find(v=>v.url===site.url)
+   if(current&&current.hash!==site.hash)priorValues.push({label:site.url,value:(site.lines||[]).join('\n')})
+  }
+ }
+ next.log=[...(changes.length&&state.maintenance?.history!==false?[{at:now,changes,priorValues}]:[]),...(old.log||[])].slice(0,15)
  return {next,changes,draft}
 }

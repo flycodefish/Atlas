@@ -54,6 +54,47 @@ internal sealed class Workspace : IDisposable {
             return "";
         }finally{sqlite3_finalize(st);}
     }
+    // Read only stored PDF attachments. Linked files and caller-supplied paths are never followed.
+    internal static string ZoteroRecords(string home){
+        var file=Path.Combine(home,"zotero.sqlite");
+        if(!File.Exists(file))throw new Exception("未找到 Zotero 数据库，请检查设置中的位置，可选择导出的书目文件");
+        using(var source=new Workspace()){
+            source.Check(sqlite3_open_v2(Encoding.UTF8.GetBytes(file+"\0"),out source.db,1,IntPtr.Zero));
+            return source.Query(@"SELECT json_group_array(json_object('title',title,'DOI',doi,'date',yr,'abstractNote',abstractText,'journal',venue,'author',names)) FROM (
+              SELECT i.itemID,MAX(CASE f.fieldName WHEN 'title' THEN v.value END) title,
+              MAX(CASE f.fieldName WHEN 'DOI' THEN v.value END) doi,
+              MAX(CASE f.fieldName WHEN 'date' THEN v.value END) yr,
+              MAX(CASE f.fieldName WHEN 'abstractNote' THEN v.value END) abstractText,
+              MAX(CASE f.fieldName WHEN 'publicationTitle' THEN v.value WHEN 'proceedingsTitle' THEN v.value END) venue,
+              (SELECT group_concat(name,'; ') FROM (SELECT trim(coalesce(c.firstName,'')||' '||c.lastName) name FROM itemCreators ic JOIN creators c USING(creatorID) JOIN creatorTypes ct USING(creatorTypeID) WHERE ic.itemID=i.itemID AND ct.creatorType='author' ORDER BY ic.orderIndex)) names
+              FROM items i JOIN itemTypes t USING(itemTypeID) JOIN itemData d USING(itemID) JOIN fields f USING(fieldID) JOIN itemDataValues v USING(valueID)
+              WHERE t.typeName NOT IN ('attachment','annotation','note') AND NOT EXISTS(SELECT 1 FROM deletedItems x WHERE x.itemID=i.itemID)
+              GROUP BY i.itemID HAVING title IS NOT NULL ORDER BY i.dateAdded DESC LIMIT 5000)");
+        }
+    }
+    internal static string ZoteroPdf(string home,string doi,string title){
+        var file=Path.Combine(home,"zotero.sqlite");
+        if(!File.Exists(file)||String.IsNullOrWhiteSpace(title))return null;
+        using(var source=new Workspace()){
+            source.Check(sqlite3_open_v2(Encoding.UTF8.GetBytes(file+"\0"),out source.db,1,IntPtr.Zero));
+            foreach(var field in new[]{"DOI","title"}){
+                var value=field=="DOI"?doi:title;
+                if(String.IsNullOrWhiteSpace(value)||value.Length>1500)continue;
+                string row=source.Query(@"SELECT i.key||'/'||substr(a.path,9)
+                  FROM itemAttachments a JOIN items i ON a.itemID=i.itemID
+                  JOIN itemData d ON d.itemID=a.parentItemID JOIN fields f ON f.fieldID=d.fieldID
+                  JOIN itemDataValues v ON v.valueID=d.valueID
+                  WHERE f.fieldName='"+field+@"' AND v.value=?1 COLLATE NOCASE
+                  AND a.path LIKE 'storage:%.pdf' AND NOT EXISTS
+                  (SELECT 1 FROM deletedItems t WHERE t.itemID IN (a.itemID,a.parentItemID))
+                  ORDER BY i.itemID DESC LIMIT 1",value);
+                if(String.IsNullOrEmpty(row)||!System.Text.RegularExpressions.Regex.IsMatch(row,@"\A[A-Z0-9]{8}/[^\\/:*?""<>|\x00-\x1f]+\.pdf\z",System.Text.RegularExpressions.RegexOptions.IgnoreCase))continue;
+                var path=Path.Combine(home,"storage",row.Replace('/','\\'));
+                if(File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0&&(File.GetAttributes(Path.GetDirectoryName(path))&FileAttributes.ReparsePoint)==0)return path;
+            }
+        }
+        return null;
+    }
     internal string Load(){
         Exec("BEGIN");
         try{
