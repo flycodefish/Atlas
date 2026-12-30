@@ -17,7 +17,24 @@ for(const name of ['react','react-dom']){
 }
 for(const file of ['tracking.js','discovery.js','briefing.js','updates.js','news.js','research.js','assistant.js','memory.js','agent.js','openPaper.js','personal.js','concepts.js','lenses.js','detail.js','teams.js','scholars.js','workspace.js','library.js','activity.js','app.js','tree.js','tree.css','style.css','sky.js','shell.css'])fs.copyFileSync((file.endsWith('.css')?'src/styles/':'src/')+file,'dist/'+file)
 
+for(const name of ['cosmos','shanhai','bubble','voyage'])fs.copyFileSync('themes/'+name+'.png','dist/'+name+'.png')
+fs.appendFileSync('dist/shell.css',fs.readFileSync('themes/cosmos.css'))
+fs.appendFileSync('dist/shell.css',fs.readFileSync('themes/shanhai.css'))
+fs.appendFileSync('dist/shell.css',fs.readFileSync('themes/ocean.css'))
+for(const file of ['jelly.svg','sail.svg'])fs.copyFileSync('themes/'+file,'dist/'+file)
 const themes=fs.readdirSync('themes').filter(n=>n.endsWith('.json')).map(n=>JSON.parse(fs.readFileSync('themes/'+n)))
+for(const t of themes.filter(t=>['bubble','voyage'].includes(t.id))){
+ const wallpaper=t.id+'-default.webp'
+ if(process.argv.includes('--dev')&&fs.existsSync('dev/'+wallpaper)){
+  fs.copyFileSync('dev/'+wallpaper,'dist/'+wallpaper)
+  t.wallpaper=wallpaper
+ }else fs.rmSync('dist/'+wallpaper,{force:true})
+ const file=t.id+'-story.png'
+ if(process.argv.includes('--dev')&&fs.existsSync('dev/'+file)){
+  fs.copyFileSync('dev/'+file,'dist/'+file)
+  t.story=true
+ }else fs.rmSync('dist/'+file,{force:true})
+}
 for(const t of themes)if(!t.id||t.nodes.length!==6||!Object.values(t.colors).concat(t.nodes).every(c=>/^#[\da-f]{6}$/i.test(c)))throw Error('Invalid palette')
 const config={jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.ESNext}
 // Optional development extension. A missing folder is a normal production build.
@@ -25,7 +42,7 @@ fs.appendFileSync('dist/scholars.js','\n'+fs.readFileSync('src/maintenance.js','
 const tools='dev/import-quality/'
 const includeTools=process.argv.includes('--dev')&&['benchmark.js','panel.tsx'].every(f=>fs.existsSync(tools+f))
 const extension=includeTools?'\n;(()=>{\n'+['benchmark.js','panel.tsx'].map(f=>fs.readFileSync(tools+f,'utf8')).join('\n')+'\nwindow.AtlasImportTools=ImportBenchmark\n})();\n':''
-const out=ts.transpileModule(['Release','GithubSync','Shell','Library','Scholars','Teams','Notebook','MapEditor','Memory','Assistant','Research','Evolution','Opportunities','PeopleNetwork','Dossier','Watch','FrontPage','Briefing','Updates','StoryChat','SearchTrial','News','Portrait','Literature'].map(n=>fs.readFileSync('src/'+n+'.tsx','utf8')).join('\n').replace('{/* optional import tools */}',includeTools?
+const out=ts.transpileModule(['Release','GithubSync','Shell','Library','Scholars','Teams','Notebook','MapEditor','Memory','Assistant','Research','Evolution','Opportunities','PeopleNetwork','Dossier','Watch','FrontPage','Briefing','StoryChat','SearchTrial','News','Portrait','Literature'].map(n=>fs.readFileSync('src/'+n+'.tsx','utf8')).join('\n').replace('{/* optional import tools */}',includeTools?
  '{window.AtlasImportTools&&React.createElement(window.AtlasImportTools,{run,mounted,notify:setMessage})}':'')+extension,{compilerOptions:config,reportDiagnostics:true})
 if(out.diagnostics.length)throw Error(out.diagnostics.map(d=>d.messageText).join())
 const english=JSON.parse(fs.readFileSync('src/en.json','utf8'))

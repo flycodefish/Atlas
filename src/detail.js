@@ -6,6 +6,10 @@ function abstractOA(work){
  }
  return words.join(' ').trim()
 }
+function paperTagStrip(p){
+ const tags=[...new Set((p.tags||[]).filter(t=>typeof t==='string').map(t=>t.trim()).filter(Boolean))]
+ return tags.length?'<div class="paperTagStrip">'+tags.map(t=>'<span>'+esc(t)+'</span>').join('')+'</div>':''
+}
 function abstractText(value){
  if(typeof value!=='string')return ''
  const clean=value.replace(/<\/?(?:[\w-]+:)?(?:p|br|title|sec)\b[^>]*>/gi,'\n')
@@ -164,7 +168,7 @@ function showPaper(p){
   dialog.innerHTML='<header><span class="eyebrow">PAPER　/　'+(i+1)+' · '+list.length+'</span><span class="space"></span><button id="askPaper">询问 AI</button><button title="上一篇" id="pPrev">上一篇</button><button title="下一篇" id="pNext">下一篇</button><button aria-label="关闭" id="pClose">关闭</button></header>'+
    '<section><small>'+esc([row.year,row.venue].filter(Boolean).join('　·　'))+'</small><h2 id="paperDetailTitle">'+esc(row.title)+'</h2><p class="paperByline"></p>'+
    '<div class="paths">'+row.paths.map(a=>'<span class="tag">'+(row.primaryPath?(JSON.stringify(row.primaryPath)===JSON.stringify(a)?'主要 · ':'关联 · '):'')+esc(a.join(' › '))+'</span>').join('')+'</div>'+
-   '<button id="extractPaper">AI 结构化分析</button><h3>摘要</h3><div class="abstract" dir="auto"></div><p class="origin" role="status"></p>'+
+   paperTagStrip(row)+'<button id="extractPaper">AI 结构化分析</button><h3>摘要</h3><div class="abstract" dir="auto"></div><p class="origin" role="status"></p>'+
    '<button id="getAbstract">联网补查摘要</button><hr><small>DOI　'+esc(row.doi||'未提供')+'<br>收录日期　'+esc(row.date)+'　·　'+esc(row.rank)+'</small>'+
    (row.citationLinks||[]).map(l=>'<p>'+esc(l.direction==='引用它'?'本篇引用':'引用本篇')+' · '+esc(l.title)+'</p>').join('')+'</section>'
   const q=v=>dialog.querySelector(v)

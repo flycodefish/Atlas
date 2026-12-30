@@ -114,7 +114,8 @@ async function searchRound(query,f,errors,page=0){
 }
 function paperStatus(state,p){
  const known=matchIncoming(state.papers,p)
- if(known)return known.rank==='候选'?'待审核':'已收录'
+ if(known&&known.rank!=='候选')return '已收录'
+ if(state.intake?.length&&pendingMatch(state,p))return '待处理'
  return state.blocked.includes(titleKey(p))||p.doi&&state.blocked.includes(p.doi)?'已排除':''
 }
 

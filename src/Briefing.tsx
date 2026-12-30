@@ -46,7 +46,7 @@ function Briefing(){
  }
  return <section className="briefShelf">
  <button className="briefLead" aria-expanded={open} onClick={()=>toggle(!open)}>
- <b>个人科研简报</b><span>{issue?label(issue):'汇总研究变化、关注动态和匹配新闻'}</span><span>{open?'收起 ↑':'展开 ↓'}</span></button>
+ <b>个人科研简报</b><span>{issue?label(issue):'汇总关注动态和匹配新闻'}</span><span>{open?'收起 ↑':'展开 ↓'}</span></button>
  {briefError&&<p role="alert">{briefError}</p>}
  {open&&<>
  <label>新闻与简报偏好　<select aria-label="新闻与简报偏好" disabled={savingMode||briefBusy} value={(s as any).mode||'均衡'} onChange={e=>setMode(e.target.value)}>
@@ -62,7 +62,7 @@ function Briefing(){
  <select aria-label="简报历史" value={id(issue)} onChange={e=>pick(e.target.value)}>{config.issues.map(i=><option key={id(i)} value={id(i)}>{label(i)}</option>)}</select>
  <small>{stamp(issue.from)} 至 {stamp(issue.to)}</small></div>
  {rows.length>0&&<><h3>本期精选 · {rows.length} 条</h3>
- <p>{['研究变化','关注成果','团队动态','匹配新闻','行业热点'].map(k=>[atlasLocale.t(k),rows.filter(g=>g.some(v=>v.kind===k)).length]).filter(v=>v[1]).map(v=>v.join(' ')).join('　 /　 ')}</p></>}
+ <p>{['关注成果','团队动态','匹配新闻','行业热点'].map(k=>[atlasLocale.t(k),rows.filter(g=>g.some(v=>v.kind===k)).length]).filter(v=>v[1]).map(v=>v.join(' ')).join('　 /　 ')}</p></>}
  {!issue.groups.length&&<p>本期没有匹配的新增记录。可检查新闻订阅和关注动态的查新状态。</p>}
  {rows.length<issue.groups.length&&<p>部分来源已变化、已忽略或不可用，对应条目已隐藏。</p>}
  {rows.map((group,n)=>{

@@ -68,7 +68,7 @@ function mountTree(){
  let drag
  el.onpointerdown=e=>{
   if(e.target!==el||e.button!==0)return
-  el.setPointerCapture(e.pointerId);drag=[e.clientX-g.tx,e.clientY-g.ty,e.clientX,e.clientY]
+  g.activeField=null;el.setPointerCapture(e.pointerId);drag=[e.clientX-g.tx,e.clientY-g.ty,e.clientX,e.clientY]
  }
  el.onpointermove=e=>{if(drag){g.tx=e.clientX-drag[0];g.ty=e.clientY-drag[1];wakeTree(g)}}
  el.onpointerup=e=>{
@@ -82,7 +82,10 @@ function mountTree(){
  $('#less').onclick=()=>zoom(1/1.22)
  $('#back').onclick=()=>backInExplorer(g)
  $('#full').onclick=()=>fullscreen(!document.body.classList.contains('full'))
+ bindMapKeys(el,g,events)
  window.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.isComposing)return
+
   if(g.stream&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!document.querySelector('dialog[open],#drawer.open')&&
      (e.target===document.body||el.contains(e.target))){
    const jump={ArrowDown:1,ArrowUp:-1,PageDown:innerHeight*.55/g.stream.step,PageUp:-innerHeight*.55/g.stream.step,Home:-Infinity,End:Infinity}[e.key]
@@ -237,7 +240,10 @@ function tick(ms){
   const x=a.u+gap,y=a.v,dx=n.u-x,dy=n.v-y
   const lit=focus&&(n===focus||n.parent===focus)
   c.globalAlpha=n.a*(lit ? .95 : .58);c.strokeStyle=n.t;c.lineWidth=lit ? 1.5 : 1
+  const voyage=prefsUI.theme==='voyage'
+  if(voyage){c.save();c.setLineDash([5,5]);c.lineDashOffset=prefsUI.flow?-t*6:0}
   c.beginPath();c.moveTo(x,y);c.bezierCurveTo(x+dx*.51,y,n.u-dx*.51,n.v,n.u,n.v);c.stroke()
+  if(voyage)c.restore()
   if(!prefsUI.flow)continue;const u=(t*.205+(n.track?.phase??j++*.372))%1
   c.fillStyle=n.t
   for(let i=0;i<10;i++){
@@ -248,4 +254,64 @@ function tick(ms){
  }
  drawAssociations(g,c);moveBridges(g)
  if(moving)wakeTree(g)
+}
+
+function bindMapKeys(el,g,events){
+ window.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.isComposing||s.step!==5||document.querySelector('dialog[open]'))return
+  if(!el.contains(e.target)&&e.target!==document.body)return
+  if(e.target.closest('input,textarea,select,[contenteditable]'))return
+  if(mapShortcut(e,g,el)){clearTimeout(g.fieldClick);e.stopImmediatePropagation()}
+ },{capture:true,signal:events.signal})
+}
+function mapShortcut(e,g,el){
+ if(e.altKey||e.metaKey||e.shiftKey&&e.key!=='?')return false
+ const key=e.ctrlKey?'Ctrl+'+e.key.toLowerCase():e.key
+ const nodes=Array.from(g.nodes.values()).filter(n=>n.show&&n.b.dataset.mapPath).map(n=>n.b)
+ const selected=e.target.closest('[data-map-path]')||(e.target===document.body&&nodes.find(b=>b.dataset.mapPath===g.activeField))
+ const path=selected?JSON.parse(selected.dataset.mapPath):s.path
+ const done=()=>{e.preventDefault();return true}
+ const focus=p=>requestAnimationFrame(()=>Array.from(el.querySelectorAll('[data-map-path]')).find(b=>b.dataset.mapPath===JSON.stringify(p))?.focus({preventScroll:true}))
+ const commit=op=>commitMap(op).then(()=>{focusTree();focus(path)}).catch(err=>notify(String(err)))
+ if(key==='Ctrl+f'){openMapSearch(g);return done()}
+ if(key==='Ctrl+0'){g.reset();return done()}
+ if(key==='?'){alert(atlasLocale.t('方向键选择 · Tab 子节点 · Enter 同级 · F2 重命名 · Space 折叠 · Delete 删除 · Home 根节点 · Ctrl+F 搜索 · Ctrl+C/V 复制粘贴结构 · Ctrl+Z/Y 撤销重做 · Ctrl+0 复位'));return done()}
+ if(g.lens!=='field'||g.personal||!nodes.length)return false
+ if(key==='Home'){zoomPath(g,s.path.slice(0,1));focus(s.path.slice(0,1));return done()}
+ if(key==='Ctrl+z'||key==='Ctrl+y'){if((key==='Ctrl+z'?mapPast:mapFuture).length)commit({kind:key==='Ctrl+z'?'undo':'redo'});return done()}
+ if(!selected){
+  if(key.startsWith('Arrow')&&!g.stream){nodes[0].focus();return done()}
+  return false
+ }
+ if(key.startsWith('Arrow')){
+  const pos=b=>{const r=b.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}
+  const [x,y]=pos(selected),vertical=/Up|Down/.test(key)
+  const choices=nodes.map(b=>{
+   const [a,c]=pos(b),dx=a-x,dy=c-y
+   const d=(vertical?dy:dx)*(/Up|Left/.test(key)?-1:1)
+   return {b,score:d>2?d+Math.abs(vertical?dx:dy)*3:Infinity}
+  }).sort((a,b)=>a.score-b.score)
+  if(!isFinite(choices[0].score))return false
+  choices[0].b.focus({preventScroll:true});return done()
+ }
+ if(key==='Escape'){g.activeField=null;selected.blur();if(document.querySelector('#drawer.open'))closeDrawer();return done()}
+ if(key===' '){
+  g.foldedPaths??=new Set()
+  const id=JSON.stringify(path)
+  if(!g.foldedPaths.delete(id))g.foldedPaths.add(id)
+  g.refit=true;focusTree();focus(path);return done()
+ }
+ if(key==='Ctrl+c'){
+  g.copiedBranch=libraryTree(s).filter(p=>under(p,path)).map(p=>p.slice(path.length-1))
+  notify(atlasLocale.t('已复制方向结构'));return done()
+ }
+ if(key==='Ctrl+v'&&g.copiedBranch?.length){
+  const to=[...path,g.copiedBranch[0][0]]
+  commit({kind:'add',from:path,to,branch:g.copiedBranch});return done()
+ }
+ const mode={Tab:'add',Enter:'add',F2:'rename',Delete:'delete'}[key]
+ if(!mode)return false
+ if(path.length===1&&key==='Delete')return done()
+ openMapEditor(g,key==='Enter'&&path.length>1?path.slice(0,-1):path,undefined,false,mode)
+ return done()
 }

@@ -173,16 +173,16 @@ function NewsStory({item:source,d}:any){
   requestAnimationFrame(()=>launch.current?.focus({preventScroll:true}))
  }
  const row={title:item.title,authors:item.authors,doi:item.doi,year:item.date?new Date(item.date).getUTCFullYear():undefined}
- const known=academicNews(item)&&matchIncoming(state.papers,row)
+ const known=academicNews(item)&&paperStatus(state,row)
  async function add(){
   lock(true)
   try{
-   const existing=matchIncoming(state.papers,row)
-   if(existing)return notify(existing.rank==='候选'?'已在待审核列表中':'已收录到文献库')
+   const existing=paperStatus(state,row)
+   if(existing)return notify(atlasLocale.t(existing))
    if(state.blocked.includes(titleKey(row))||row.doi&&state.blocked.includes(row.doi))throw Error('该论文已被屏蔽')
    const next=structuredClone(state)
-   if(stagePaper(next,{...row,source:item.sources.join(' / '),abstract:item.summary,abstractSource:item.summarySource,url:item.url},paths[target])!=='added')return notify('未重复添加，请检查文献库和排除记录')
-   await persistLibrary(next,['新闻','论文加入待审核']);literatureTab='待审核';reviewQuery='';pageOffsets.delete('候选');notify('已加入文献 → 待审核，确认收录后进入地图');d.close()
+   if(queueDiscovery(next,{...row,source:item.sources.join(' / '),abstract:item.summary,abstractSource:item.summarySource,url:item.url},'今日 · '+item.sources.join(' / '),[paths[target]])!=='added')return notify('未重复添加，请检查文献库和排除记录')
+   await persistLibrary(next,['新闻','论文加入待处理']);literatureTab='待处理';notify('已加入待处理');d.close()
   }catch(e){notify(String(e))}finally{lock(false)}
  }
  return <><header><b>Atlas　/　今日</b><span className="space"/>
@@ -234,9 +234,9 @@ function NewsStory({item:source,d}:any){
  {hits.slice(0,4).map(h=><p key={h.group+h.label}>{h.group} · {h.label}<br/><small>{h.words?(h.via||'标题或摘要')+' 命中「'+h.words.join('、')+'」':'与已记录的论文 DOI 一致'}</small></p>)}</details>}
  {item.fetchWarning&&<small>正文读取失败，保留搜索摘要 · {item.fetchWarning}</small>}
  <small className="sourceAddress">{item.url}</small>
- {known?<p>{known.rank==='候选'?'已在待审核列表中':'已收录 · '+known.rank}</p>:academicNews(item)&&<>
+ {known?<p>{atlasLocale.t(known)}</p>:academicNews(item)&&<>
  <label>收录方向<select value={target} onChange={e=>choose(+e.target.value)}>{paths.map((p,i)=><option key={i} value={i}>{p.join(' › ')}</option>)}</select></label>
- <button className="primary" disabled={saving} onClick={add}>加入待审核</button></>}</section>
+ <button className="primary" disabled={saving} onClick={add}>加入待处理</button></>}</section>
  {(!chat||picked&&!asking)&&<button ref={launch} className="storyAsk primary" onMouseDown={e=>e.preventDefault()} onClick={openChat}>{picked&&!asking?'✦ 问这段文字':asking?'✦ 回答中…':'✦ 问 AI'}</button>}
  <StoryChat item={item} open={chat} hide={hideChat} selection={selection} setSelection={setSelection} busy={asking} wait={setAsking}/>
  </div></>

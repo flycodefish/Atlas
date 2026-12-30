@@ -2,7 +2,7 @@
 let watchRunning=false,watchMessage='',watchTimer=0,watchRetry=0
 function watchPaint(){
  const desk=document.getElementById('discovery')
- if(desk)ReactDOM.render(<Literature/>,desk)
+ if(desk)ReactDOM.render(<Library unified/>,desk)
  const el=document.getElementById('watchFeed')
  if(el)ReactDOM.render(<NewsFeed/>,el)
 }
@@ -73,15 +73,15 @@ async function runWatch(auto=false,force=false){
   const run=next.radar.runs[0]
   if(run.count)showWatchNotice(next.papers.slice(0,run.count),next.radar.items.filter(x=>x.at===run.at),run.failed.length)
   else if(run.failed.length)notify('关注动态 · 新增 '+run.count+' 篇候选'+(run.failed.length?'，部分来源检查失败':''))
-  if(tab==='候选'&&literatureTab==='待审核'&&!document.querySelector('dialog[open]'))render()
+
  }catch(e){watchRetry=Date.now()+3600000;notify('查新未保存 · '+String(e))}
  finally{
   if(typeof monitorPlan==='function'&&(!auto||s.watchHours!==0))try{await refreshObservations(auto)}catch(e){watchRetry=Date.now()+3600000;notify('分级更新暂未保存 · '+e.message)}
   watchRunning=false;watchMessage='';watchUpdate();if(watchQueued){watchQueued=false;queueWatch()}}
 }
-function reviewWatchPapers(){
- reviewQuery=''
- literatureTab='待审核'
+function reviewWatchPapers(today=false){
+ if(today===true){tab='今日';render();return}
+ literatureTab='待处理'
  tab='候选'
  render()
  window.scrollTo(0,0)
@@ -118,7 +118,7 @@ function WatchFeed({manage=false,compact=false}:any={}){
  <summary>关注管理　·　{ready.length} / {targets.length} 已就绪　{watchRunning?'正在处理…':members.some(m=>m.conflict&&!m.author)?'有同名作者待确认':pending.length?'有待匹配对象':''}</summary>
  <div className="row"><button className="primary" disabled={!targets.length||watchRunning||writing} onClick={()=>runWatch()}>{watchRunning?'处理中…':'匹配并查新'}</button>
  <select aria-label="查新频率" disabled={writing} value={state.watchHours??24} onChange={e=>change({watchHours:+e.target.value})}><option value="0">仅手动</option><option value="24">每天检查</option><option value="168">每周检查</option></select></div>
- <p>运行期间通过论文 DOI 向 OpenAlex 核对署名，按作者 ID 查询近 90 天成果。同时向 arXiv 发送已匹配的学者姓名，按姓名及已知合作者筛选预印本。团队至少需要两位成员共同署名。新成果进入待审核列表，姓名匹配仍需核实。仅手动模式下请点击「匹配并查新」。</p>
+ <p>运行期间通过论文 DOI 向 OpenAlex 核对署名，按作者 ID 查询近 90 天成果。同时向 arXiv 发送已匹配的学者姓名，按姓名及已知合作者筛选预印本。团队至少需要两位成员共同署名。新成果可在今日页面选择加入待处理，姓名匹配仍需核实。仅手动模式下请点击「匹配并查新」。</p>
  {!targets.length&&<p>从学者档案或团队主页关注研究者。</p>}
  <details><summary>自动更新规则</summary><p>默认每天查新，每周更新引用与近期主题，每月核对重复合作者、机构和已登记的公开 HTTPS 主页。仅手动模式暂停全部定时任务。</p></details>
  <label><input type="checkbox" checked={!!state.autoTeamAI} disabled={writing||watchRunning} onChange={e=>{
@@ -147,13 +147,20 @@ function WatchFeed({manage=false,compact=false}:any={}){
  {!compact&&<div className="row"><h2>关注动态</h2><span className="space"/><span className="tag">{unread.length} 未读</span></div>}
  {only&&!unread.length&&<small>已读完所有新成果</small>}
  <div className="row"><button className={only?'active':'flat'} aria-pressed={only} onClick={()=>filter(!only)}>{only?'查看全部':'仅看未读'}</button><button className="flat" disabled={!unread.length||writing||watchRunning} onClick={()=>mark()}>全部标为已读</button>
- {rows.some(({p})=>p.rank==='候选')&&<button className="flat" onClick={reviewWatchPapers}>待审核文献 ↗</button>}
+ <button className="flat" onClick={()=>reviewWatchPapers()}>待处理文献 ↗</button>
  <button className="flat" onClick={()=>{tab='学者';render();const panel=document.querySelector<HTMLDetailsElement>('.watchManage');if(panel){panel.open=true;panel.scrollIntoView({block:'start'})}}}>关注管理 ↗</button></div>
  {list.slice(0,limit).map(x=>{
  const paper=papers.get(watchItemKey(x))
  return <article key={watchItemKey(x)}><small>{x.unread?'●　':''}{x.from.join(' · ')}　/　发表于 {x.published}　/　{paper?.rank||'已移除'}</small>
  <button className="paperTitle" disabled={!paper} onClick={()=>{if(x.unread&&!writing&&!watchRunning)mark(watchItemKey(x));showPaper(paper)}}>{x.title} ↗</button>
- <small>发现于 {stamp(x.at)}　·　{paper?.source||'OpenAlex'}</small></article>})}
+ <small>发现于 {stamp(x.at)}　·　{paper?.source||'OpenAlex'}</small>
+ {paper?.rank==='候选'&&(pendingMatch(s,paper)?<span className="tag">待处理</span>:<button disabled={writing||watchRunning} onClick={async()=>{
+  try{
+   const next=structuredClone(s)
+   if(queueDiscovery(next,paper,'学者与团队 · '+paper.source,paper.paths)!=='added')return
+   await persistLibrary(next);watchUpdate();notify('已加入待处理')
+  }catch(e){notify(String(e))}
+ }}>加入待处理</button>)}</article>})}
  {list.length>limit&&<button onClick={()=>more(limit+10)}>查看更多</button>}</>}
  </section>
 }
@@ -256,12 +263,12 @@ function WatchNotice({papers,items,failures,close}:any){
  }
  return <section className="releasePanel">
  <h2 role="status">关注动态 · 新增 {papers.length} 篇论文</h2>
- <p>{names.slice(0,2).join('、')}{names.length>2?' 等':''} · 已加入待审核列表</p>
+ <p>{names.slice(0,2).join('、')}{names.length>2?' 等':''} · 可在今日页面选择加入待处理</p>
  {failures>0&&<small>部分来源未完成，请在关注管理查看日志。</small>}
  <div className="watchNoticeList">{(open?papers:papers.slice(0,1)).map(p=>
  <button className="paperTitle" key={watchPaperKey(p)} onClick={()=>view(p)}>
  <small>{read.includes(watchPaperKey(p))?'已读 · ':''}{p.source==='arXiv'?'arXiv · 合著姓名匹配，待核实':'OpenAlex'}</small><br/>{p.title} ↗</button>)}</div>
  <div className="row">{papers.length>1&&<button className="primary" onClick={()=>expand(!open)}>{open?'收起列表':'查看全部 '+papers.length+' 篇'}</button>}
- <button onClick={()=>{close();reviewWatchPapers()}}>待审核文献 ↗</button>
+ <button onClick={()=>{close();reviewWatchPapers(true)}}>查看今日动态 ↗</button>
  <button onClick={close}>稍后</button></div></section>
 }

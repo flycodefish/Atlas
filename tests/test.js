@@ -21,7 +21,7 @@
   const savedSection=literatureTab
   tab='学者';render()
   check(document.querySelector('.watchManage select').value===String(s.watchHours??24),'watch management')
-  tab='候选';literatureTab='智能推荐'
+  tab='今日'
   s.papers.unshift({...item,rank:'候选',authors:[],paths:[s.path]})
   render()
   check(document.querySelector('.watchStream article').innerText.includes('Lee'),'tracked source')
@@ -42,7 +42,7 @@
   check(Math.abs(bounds.left+bounds.right-innerWidth)<3&&Math.abs(bounds.top+bounds.bottom-innerHeight)<3,'centered news card')
   check(story.querySelector('.storyBody')&&story.querySelector('.storyClose'),'reader controls')
   story.querySelector('.originalCopy').open=true
-  check(story.innerText.includes('Example text')&&story.innerText.includes('加入候选'),'news article')
+  check(story.innerText.includes('Example text')&&story.innerText.includes('加入待处理'),'news article')
   check(story.innerText.includes('推测样例')&&story.innerText.includes('重新生成')&&story.querySelector('blockquote').textContent==='Example text','AI source trace')
   story.close()
   document.querySelectorAll('.newsDesk nav button')[1].click()
@@ -58,7 +58,7 @@
   check(document.querySelectorAll('.newsStory').length===1&&document.querySelector('.newsStory').innerText.includes('Release notice'),'industry filter')
   document.querySelector('.newsStory').click()
   const release=document.querySelector('.newsDetail[open]')
-  check(release.innerText.includes('OpenAI')&&!release.innerText.includes('加入候选'),'industry isolated')
+  check(release.innerText.includes('OpenAI')&&!release.innerText.includes('加入待处理'),'industry isolated')
   release.close()
   const reports=[newsItem('OpenAI','Introducing GPT-5.2','https://openai.com/fixture','2026-10-01','A new model is introduced in this fixture.'),
    newsItem('量子位','GPT-5.2 正式发布','https://www.qbitai.com/fixture','2026-10-02','The new model has been announced by the developer.')]
@@ -80,13 +80,12 @@
   check(switches[0].checked,'toggle news provider')
   const original=s,probePath=['Test','FL']
   s={...s,personal:[],topics:[probePath],papers:[],researchUpdates:undefined}
-  syncUpdates(s)
+
   s=personalChange(s,probePath,{entry:{kind:'待解问题',title:'Sparse topology',stage:'待验证',refs:[],body:'original note',next:''}})
   s.papers=[{_id:'00000000000000000000000000000001',rank:'核心',title:'Sparse topology study',paths:[probePath],authors:[],abstract:'An abstract for comparison.'}]
-  syncUpdates(s);tab='候选';literatureTab='智能推荐';render()
-  check(document.querySelector('.pages .badge')&&document.querySelector('.updateLead').innerText.includes('1 未读'),'research update badge')
-  document.querySelector('.updateLead').click()
-  check(document.querySelector('.researchUpdates').innerText.includes('采纳关联')&&document.querySelector('.researchUpdates').innerText.includes('优先核对'),'research review')
+  ensureIds(s);tab='今日';render()
+  check(!document.querySelector('.updateLead,.researchUpdates'),'no research update UI')
+  tab='候选';literatureTab='智能推荐';render()
   const freshTime=Date.now()-1000
   reports.forEach((r,index)=>{r.foundAt=freshTime;r.date=freshTime-index})
   const grouped=newsEvents(reports)[0]
@@ -95,8 +94,8 @@
   watchPaint()
   document.querySelector('.briefLead').click()
   const brief=document.querySelector('.briefShelf')
-  check(brief.innerText.includes('Sparse topology study')&&brief.innerText.includes('论文详情')&&brief.querySelector('[aria-label="简报频率"]').value==='0','briefing history and source')
-  check(brief.innerText.includes('多来源样例')&&brief.querySelectorAll('article').length===2,'brief event folded')
+  check(brief.querySelector('[aria-label="简报频率"]').value==='0','briefing history and source')
+  check(brief.innerText.includes('多来源样例')&&brief.querySelectorAll('article').length===1,'brief event folded')
   check(brief.querySelector('[aria-label="新闻与简报偏好"]'),'personalized briefing')
   literatureTab=savedSection
   s=original
@@ -108,11 +107,8 @@
  check(document.querySelector('#watchFeed .newsDesk')&&!app.innerText.includes('archived-digest-probe')&&!app.innerText.includes('最近收录'),'today excludes legacy sections')
  check(s.digest==='archived-digest-probe','legacy draft preserved')
  s.digest=originalDigest
- const prevSection=literatureTab;literatureTab='待审核';tab='候选';s.topics=[['研究领域']];render()
- check(!document.querySelector('#candidateDirection'),'skip root search')
- s.topics.push(['研究领域','联邦学习']);render()
- const choices=document.querySelector('#candidateDirection')
- check(choices.options.length===1&&choices.options[0].textContent==='联邦学习','specific search only')
+ const prevSection=literatureTab;literatureTab='待处理';tab='候选';s.topics=[['研究领域']];render()
+ check(document.querySelectorAll('.intakeTabs [aria-pressed]').length===5&&!document.querySelector('#reviewQueue'),'unified intake navigation')
  s.topics=originalTopics
   literatureTab=prevSection;s.radar=prev;tab=before;render()
  }
@@ -159,10 +155,10 @@
  check(document.querySelector('.labs').innerText.includes('100'),'log')
  document.querySelector('.peopleNav button').click()
  check(document.querySelector('.yearbars .active'),'preserved scholar filter')
- tab='候选';literatureTab='待审核'
+ tab='候选';literatureTab='待处理'
  const demo=[1,2].map(i=>({doi:'10.1/abs'+i,title:'Study '+i,abstract:'<jats:p>Abstract body '+i+'</jats:p>',authors:['Lee'],rank:'候选',paths:[s.path]}))
  s.papers.unshift(...demo);render()
- document.querySelector('.paperTitle').click()
+ showPaper(demo[0])
  check(document.querySelector('dialog[open] .abstract').textContent==='Abstract body 1','abstract')
  document.getElementById('pNext').click()
  check(document.querySelector('.abstract').textContent==='Abstract body 2','next')

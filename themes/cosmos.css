@@ -1,0 +1,56 @@
+
+
+html[data-theme=cosmos]{color-scheme:dark;background:var(--base)}
+html[data-theme=cosmos] body{background:transparent;isolation:isolate}
+[data-theme=cosmos] body::before,.starPreview::before{
+ content:"";position:fixed;inset:-22px;pointer-events:none;z-index:-2;
+ background:var(--space-image) var(--space-position) 50%/cover no-repeat;
+ filter:brightness(var(--space-light)) blur(var(--space-blur));transition:transform .6s ease-out
+}
+[data-theme=cosmos] body.immersive::before{transform:translateX(var(--space-x,0))}
+[data-theme=cosmos] body::after,.starPreview::after{
+ content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+ background:color-mix(in srgb,#040921 var(--space-mask),transparent)
+}
+[data-theme=cosmos] body:not(.immersive)::after{box-shadow:inset 0 0 0 100vmax #050c2259}
+[data-theme=cosmos] #cosmos{position:fixed;inset:0;pointer-events:none;z-index:-1}
+[data-theme=cosmos] #bar #chrome,[data-theme=cosmos] :is(.card,.modePanel,.appearance,.library .drop,.todayCard){
+ background:color-mix(in srgb,var(--surface) var(--space-glass),transparent);
+ border-color:#bbd9ff30;backdrop-filter:blur(16px)
+}
+[data-theme=cosmos] #bar #chrome{border-bottom:1px solid #aacbff30}
+[data-theme=cosmos] #chrome .pages .here svg,[data-theme=cosmos] .askAtlas svg{filter:drop-shadow(0 0 5px #80cdff99)}
+[data-theme=cosmos] .appearance{padding:20px;border-radius:18px;border:1px solid #bbd9ff30}
+[data-theme=cosmos] #branches button{color:var(--ink);text-shadow:0 1px 4px #030a22,0 0 12px #04091e}
+[data-theme=cosmos] #branches button i{background:radial-gradient(circle at 32% 27%,white,var(--t) 31%,#25355a 74%);box-shadow:0 0 14px color-mix(in srgb,var(--t) 65%,transparent)}
+[data-theme=cosmos] #branches button.hub i{background:radial-gradient(#fff,#fff3c4 40%,#f29954);box-shadow:0 0 12px #ffe8a1,0 0 40px #fea465}
+[data-theme=cosmos] #branches button:not(.hub) i:after{inset:25% -45%;transform:rotate(-28deg);opacity:.78}
+[data-theme=cosmos] #branches button:is(:hover,:focus-visible,.marked) i:before{border-style:dashed;opacity:1;animation:orbit 12s linear infinite}
+[data-theme=cosmos] #links{filter:drop-shadow(0 0 3px #71bfff66)}
+.spaceSettings{margin:16px 0}
+.starPreview{position:relative;isolation:isolate;overflow:hidden;height:140px;border-radius:12px}
+.starPreview::before,.starPreview::after{position:absolute}
+.spaceSettings label.starChoose{position:relative;display:inline-flex;cursor:pointer;color:var(--accent);border:0}
+.starChoose input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.starChoose:focus-within{outline:2px solid var(--accent)}
+.spaceSettings label:has(output){display:grid;grid-template-columns:1fr minmax(70px,42%) 56px;gap:8px}
+.spaceSettings label input[type=range]{width:100%;min-width:0;accent-color:var(--accent)}
+.spaceSettings output{text-align:right;font-variant-numeric:tabular-nums}
+[data-theme=cosmos].spaceEco :is(#links,.card,.appearance,#chrome,.modePanel,.drop){filter:none!important;backdrop-filter:none!important}
+:is(.spaceEco,.still)[data-theme=cosmos] #branches button i::before{animation:none!important}
+@media(prefers-reduced-motion:reduce){[data-theme=cosmos] #branches button i::before{animation:none!important}}
+
+:is(.spaceEco,.still)[data-theme=cosmos] #branches button i::after{animation:none!important}
+[data-theme=cosmos].spaceEco #bar #chrome,[data-theme=cosmos].spaceEco .library .drop{backdrop-filter:none!important}
+[data-theme=cosmos] .spaceSettings .starChoose input[type=file]{width:100%;height:100%;cursor:pointer}
+@media(max-width:600px){.appearance .swatches span{gap:4px}.spaceSettings label:has(output){grid-template-columns:1fr 36% 44px}}
+
+[data-theme=cosmos] .content :is(.pressList nav,nav.workspacePager){
+ background:color-mix(in srgb,var(--surface) var(--space-glass),transparent);
+ border:1px solid #bbd9ff30;border-radius:12px;padding:10px 14px;color:var(--ink)
+}
+[data-theme=cosmos] .pressList nav button.flat{background:transparent;color:var(--muted)}
+[data-theme=cosmos] .pressList nav button:is(.active,:hover,:focus-visible){
+ color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)
+}
+[data-theme=cosmos] .content nav.workspacePager select{background:var(--surface);color:var(--ink)}

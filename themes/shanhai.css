@@ -1,0 +1,51 @@
+
+html[data-theme=shanhai]{color-scheme:light;background:var(--base);--danger:#a33538;--shade:#123c3520;--sheet:#f8fcf5eb}
+html[data-theme=shanhai] body{background:transparent;isolation:isolate}
+[data-theme=shanhai] body::before{
+ content:"";position:fixed;inset:-22px;z-index:-2;pointer-events:none;
+ background:var(--space-image) var(--space-position) 50%/cover no-repeat;
+ filter:brightness(var(--space-light)) blur(var(--space-blur));transition:transform .65s ease-out
+}
+[data-theme=shanhai] body.immersive::before{transform:translateX(var(--space-x,0))}
+[data-theme=shanhai] body::after,[data-theme=shanhai] .starPreview::after{
+ content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:color-mix(in srgb,#f7f9ea var(--space-mask),transparent)
+}
+[data-theme=shanhai] .starPreview::after{position:absolute}
+[data-theme=shanhai] body:not(.immersive)::after{box-shadow:inset 0 0 0 100vmax #f7fcf3a8}
+[data-theme=shanhai] #cosmos{position:fixed;inset:0;pointer-events:none;z-index:-1}
+[data-theme=shanhai] :is(.card:not(.scholars *),.appearance,.library .drop,.todayCard){
+ background:color-mix(in srgb,var(--surface) var(--space-glass),transparent);
+ border-color:#49776638;backdrop-filter:blur(12px)
+}
+
+[data-theme=shanhai] #bar #chrome{background:transparent;border:0;box-shadow:none}
+[data-theme=shanhai] body.immersive #bar{background:linear-gradient(#edf8ee70,transparent)}
+[data-theme=shanhai] body:not(.immersive) #bar{background:#e5f1eac9}
+[data-theme=shanhai] #chrome .pages .here{background:none;box-shadow:none;position:relative}
+[data-theme=shanhai] #chrome .pages .here::after{content:"";position:absolute;bottom:0;left:22%;right:22%;height:2px;border-radius:2px;background:var(--accent)}
+[data-theme=shanhai] .scholars article.card{background:none;border-top:1px solid #24645838;box-shadow:none;padding-block:20px}
+[data-theme=shanhai] .content :is(.pressList nav,nav.workspacePager){
+ background:none;border:0;padding:6px 0;box-shadow:none
+}
+[data-theme=shanhai] .content .pressList nav{gap:6px;margin:12px 0}
+[data-theme=shanhai] .content .pressList nav button{
+ border:0;border-radius:20px;background:transparent;box-shadow:none;padding:7px 13px;color:var(--muted)
+}
+[data-theme=shanhai] .content .pressList nav button:is(:hover,:focus-visible){background:#08645412;color:var(--accent)}
+[data-theme=shanhai] .content .pressList nav button.active{background:#0864541c;color:#074f43;font-weight:650}
+[data-theme=shanhai] .content nav.workspacePager{border-top:1px solid #24645838;padding-top:18px}
+[data-theme=shanhai] .content nav.workspacePager select{background:#f7fbf561;border-color:#24645838;color:var(--ink)}
+
+[data-theme=shanhai] #chrome .here svg{color:#a2472c}
+[data-theme=shanhai] .appearance{padding:20px;border-radius:18px;border:1px solid #ffffff90}
+[data-theme=shanhai] #branches button{color:#092f30;text-shadow:0 0 5px #ffffed,0 1px 2px #ffffed}
+[data-theme=shanhai] #branches button i{background:radial-gradient(circle at 33% 22%,#fff,var(--t) 52%,#173e35);box-shadow:0 0 0 2px #ffffffa8,0 3px 8px #12342c42}
+[data-theme=shanhai] #branches button.hub i{background:radial-gradient(circle at 38% 25%,#ffdaaf,#c2542e 60%,#873321)}
+[data-theme=shanhai] #branches button i:before{animation:none;border:1px solid var(--t);inset:-5px}
+[data-theme=shanhai] #branches button i:after{animation:none;opacity:0}
+@keyframes lakeRing{from{transform:scale(.75);opacity:.75}to{transform:scale(1.85);opacity:0}}
+@media(prefers-reduced-motion:no-preference){
+ html[data-theme=shanhai]:not(.still):not(.spaceEco) #branches button:is(.hub,.marked,:hover,:focus-visible) i:after{animation:lakeRing 2.8s ease-out infinite}
+}
+[data-theme=shanhai].spaceEco :is(#bar #chrome,.card,.appearance,.library .drop,.todayCard){backdrop-filter:none!important}
+@media(max-width:600px){.appearance .swatches{display:grid;grid-template-columns:repeat(2,1fr)}}

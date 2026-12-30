@@ -1,5 +1,5 @@
 // Session-only search material. Nothing becomes a paper until the reader chooses it.
-const litSession:any={mode:'常规检索',query:'',from:'',to:'',venue:'',author:'',kind:'',sort:'相关度',sources:['OpenAlex','Crossref','arXiv'],rows:[],errors:[],page:0,history:[],target:'',section:1}
+const litSession:any={mode:'常规检索',query:'',from:'',to:'',venue:'',author:'',kind:'',sort:'相关度',sources:null,rows:[],errors:[],page:0,history:[],target:'',section:1}
 const recSession:any={...litSession,mode:'常规检索',sources:['OpenAlex','Crossref'],seed:''}
 function ScholarAccess({box,refresh,disable}:any){
  const [saved,setSaved]=React.useState(false)
@@ -31,7 +31,36 @@ function ScholarAccess({box,refresh,disable}:any){
  <small role="status">{msg}</small>
  </details>
 }
-function Literature(){
+function SearchMode({box,reset}:any){
+ const root=React.useRef<HTMLDivElement>(null),trigger=React.useRef<HTMLButtonElement>(null)
+ const [open,setOpen]=React.useState(false),[sources,expand]=React.useState(false)
+ function close(){setOpen(false);expand(false)}
+ React.useEffect(()=>{
+  if(!open)return
+  const outside=e=>{if(!root.current?.contains(e.target))close()}
+  document.addEventListener('pointerdown',outside)
+  return ()=>document.removeEventListener('pointerdown',outside)
+ },[open])
+ const all=box.sources.length===paperSources.length
+ return <div className="searchMode" ref={root} onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget as Node))close()}}
+ onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();trigger.current?.focus()}}}>
+ <button type="button" ref={trigger} className="modeToggle" aria-expanded={open} onClick={()=>open?close():setOpen(true)}>{atlasLocale.t(box.mode)} <span aria-hidden="true">⌄</span></button>
+ {open&&<div className="modePanel" role="group" aria-label="检索方式">
+ {['常规检索','AI 深度检索','科研调研'].map(mode=><button type="button" key={mode} aria-pressed={mode===box.mode} onClick={()=>{
+  if(box.mode!==mode)reset({mode,history:[],report:null,rows:[],done:false,errors:[]})
+  close();trigger.current?.focus()
+ }}>{atlasLocale.t(mode)}<span>{mode===box.mode?'✓':''}</span></button>)}
+ <button type="button" className="sourceToggle" aria-expanded={sources} onClick={()=>expand(!sources)}>检索来源 <small>{box.sources.length}/{paperSources.length} {sources?'⌃':'⌄'}</small></button>
+ {sources&&<div className="sourceChoices">
+ <label><input type="checkbox" checked={all} onChange={()=>reset({sources:all?[]:[...paperSources]})}/>全选</label>
+ {paperSources.map(source=><label key={source}><input type="checkbox" checked={box.sources.includes(source)} onChange={e=>reset({sources:e.target.checked?[...box.sources,source]:box.sources.filter(x=>x!==source)})}/>{atlasLocale.t(source)}</label>)}
+ <small>SerpApi 已配置时可能消耗额度</small>
+ </div>}
+ </div>}
+ </div>
+}
+function Literature({changed}:any={}){
+ litSession.sources??=[...paperSources]
  const state:any=s,box=literatureTab==='智能推荐'?recSession:litSession
  const [,draw]=React.useReducer(n=>n+1,0)
  const mounted=React.useRef(true)
@@ -42,8 +71,8 @@ function Literature(){
   else if(document.getElementById('discovery'))watchPaint()
  }
  const paths=libraryTree(state),target=paths.find(p=>JSON.stringify(p)===box.target)||state.path
- const queue=state.papers.filter(p=>p.rank==='候选')
- const review=literatureTab==='待审核',recommend=literatureTab==='智能推荐'
+
+ const recommend=literatureTab==='智能推荐'
  const seeds=state.papers.filter(p=>p.rank!=='候选'&&p.paths.some(a=>under(a,target)))
  const direction=target.at(-1)
  const seed=seeds.find(p=>workId(p)===box.seed)
@@ -75,7 +104,7 @@ function Literature(){
    status('')
   }
  }
- async function save(row:any,rank:string){
+ async function save(row:any){
   if(box.busy)return
   status('正在写入本地文献库…')
   try{
@@ -86,10 +115,10 @@ function Literature(){
     const reverse=box.rows.flatMap(other=>other.doi&&other.doi!==paper.doi?(other.citationLinks||[]).filter(l=>l.doi===paper.doi).map(l=>({doi:other.doi,title:other.title,source:l.source,direction:l.direction==='引用它'?'参考文献':'引用它'})):[])
     if(reverse.length)paper.citationLinks=[...(paper.citationLinks||[]),...reverse]
    }
-   const result=stagePaper(next,paper,target,rank)
-   if(result==='blocked'||result==='known')throw Error('已收录、已排除或已在待审核列表中')
+   const result=queueDiscovery(next,{...paper,why,quote,category},[literatureTab,paper.source].filter(Boolean).join(' · '),[target])
+   if(result==='blocked'||result==='known')throw Error('已收录、已排除或已在待处理列表中')
    await persistLibrary(next)
-   notify(rank==='候选'?'已加入待审核':'已收录到 '+target.join(' › '))
+   changed?.();notify('已加入待处理')
   }catch(e){notify(String(e.message||e))}finally{status('')}
  }
  const reset=(patch:any)=>update({...patch,more:false,section:1})
@@ -102,8 +131,8 @@ function Literature(){
   else send('news-open',url).catch(()=>notify('无法打开链接'))
  }
  return <section className="literature">
- <div className="channelBar">{['文献检索','智能推荐','待审核'].map(name=><button key={name} aria-pressed={name===literatureTab} onClick={()=>{literatureTab=name;render();window.scrollTo(0,0)}}>{atlasLocale.t(name)}{name==='待审核'?' · '+queue.length:''}</button>)}</div>
- {!review&&<>
+
+
  {recommend?<fieldset disabled={!!box.busy}>
  <h2>发现相关工作</h2>
  <div className="litFilters"><DirectionPicker label="研究方向" paths={paths} value={target} choose={p=>reset({target:JSON.stringify(p),seed:"",done:false,rows:[],errors:[]})}/>
@@ -112,16 +141,15 @@ function Literature(){
  <div><button className="primary" disabled={!seed&&target.length<2} onClick={()=>run()}>获取推荐</button>{!seed&&target.length<2&&<small>　请选择具体方向或参考论文</small>}</div>
  </fieldset>:
  <fieldset disabled={!!box.busy}>
- <div className="row textChoices" role="group" aria-label="检索方式">{['常规检索','AI 深度检索','科研调研'].map(mode=><button key={mode} aria-pressed={mode===box.mode} className={mode===box.mode?'active':'flat'} onClick={()=>reset({mode,history:[],report:null,rows:[],done:false,errors:[]})}>{atlasLocale.t(mode)}</button>)}</div>
- <form className="litQuery" onSubmit={e=>{e.preventDefault();run()}}>
- <input aria-label="文献检索词" maxLength={ai?600:240} value={box.query} onChange={e=>reset({query:e.target.value})} placeholder={ai?'描述想解决的研究问题…':'输入论文标题或关键词，如 decentralized federated learning'}/>
+
+ <form className="litQuery searchLine" onSubmit={e=>{e.preventDefault();run()}}>
+<div className="litSearchBox"> <input aria-label="文献检索词" maxLength={ai?600:240} value={box.query} onChange={e=>reset({query:e.target.value})} placeholder={ai?'描述想解决的研究问题…':'输入论文标题或关键词，如 decentralized federated learning'}/><SearchMode box={box} reset={reset}/></div>
  <button className="primary">检索 ↗</button></form>
- <div className="row">{paperSources.map(source=><label key={source}><input type="checkbox" checked={box.sources.includes(source)} onChange={e=>reset({sources:e.target.checked?[...box.sources,source]:box.sources.filter(x=>x!==source)})}/>{atlasLocale.t(source)}</label>)}
- </div>
+
  {box.query.trim()&&<div className="row textChoices"><small>外部检索</small><button className="flat" onClick={()=>open('https://scholar.google.com/scholar?q='+encodeURIComponent(box.query))}>Google Scholar ↗</button>
  <button className="flat" onClick={()=>open('https://ieeexplore.ieee.org/search/searchresult.jsp?queryText='+encodeURIComponent(box.query))}>IEEE Xplore ↗</button></div>}
  <ScholarAccess box={box} refresh={left=>update({left})} disable={()=>reset({left:null,sources:box.sources.filter(v=>v!==scholarSource)})}/>
- <details open={box.sources.includes(ieeeSource)||undefined}><summary>IEEE 专项 · Crossref / OpenAlex {box.venue&&" · "+box.venue}</summary>
+ <details><summary>IEEE 专项 · Crossref / OpenAlex {box.venue&&" · "+box.venue}</summary>
  <small>筛选 DOI 前缀 10.1109，不直接访问 IEEE Xplore。与其他来源一起勾选时合并展示。</small>
  <div className="row textChoices"><button onClick={()=>reset({sources:[ieeeSource],venue:''})}>仅 IEEE</button>
  {Object.keys(ieeeVenues).map(v=><button key={v} className={box.venue===v?'active':'flat'} onClick={()=>reset({sources:[ieeeSource],venue:box.venue===v?'':v})}>{v}</button>)}</div></details>
@@ -155,15 +183,14 @@ function Literature(){
  <small>{[...new Set(r.scholarMeta?.authors.flatMap(a=>a.orgs)||[])].join(' · ')}</small>
  {r.quote&&<blockquote>{r.quote}</blockquote>}</details>
  <div className="row">{mark&&<span className="tag">{mark}</span>}
- {!mark&&<button disabled={!!box.busy} onClick={()=>save(r,'候选')}>加入待审核</button>}
- {(!mark||mark==='待审核')&&<button className="flat" disabled={!!box.busy} onClick={()=>save(r,'相关')}>直接收录</button>}
+ {!mark&&<button disabled={!!box.busy} onClick={()=>save(r)}>加入待处理</button>}
+
  {(r.doi||r.url)&&<button className="flat" onClick={()=>open(r.doi?'https://doi.org/'+r.doi:r.url)}>原文 ↗</button>}</div>
  </article>})}
  <div className="row intakePager"><WorkspacePager label="检索结果分页" page={page} total={total} turn={p=>update({section:p})}/>
  {page===total&&box.more&&<button disabled={!!box.busy} onClick={()=>run(true)}>继续检索</button>}</div>
  </>}
- </>}
- {recommend&&<div className="litUpdates"><ResearchUpdates/><Briefing/><WatchFeed/></div>}
+ {recommend&&<div className="litUpdates"><Briefing/></div>}
  </section>
 }
 

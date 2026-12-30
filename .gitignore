@@ -24,3 +24,7 @@ view/
 .atlas-dev
 .atlas-update-*/
 dist-release/
+
+# Local theme backgrounds
+/dev/*-default.webp
+/dev/*-story.png

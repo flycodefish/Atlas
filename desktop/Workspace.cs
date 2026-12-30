@@ -54,14 +54,45 @@ internal sealed class Workspace : IDisposable {
             return "";
         }finally{sqlite3_finalize(st);}
     }
+    string zoteroTemp;
+    // Zotero may hold an exclusive SQLite lock. Never attach SQLite to its live files.
+    static string Stamp(string file){
+        var info=new FileInfo(file);
+        return info.Exists?info.Length+"-"+info.LastWriteTimeUtc.Ticks:"absent";
+    }
+    static Workspace OpenZotero(string file){
+        for(int attempt=0;attempt<3;attempt++){
+            var copy=new Workspace();
+            try{
+                copy.zoteroTemp=Path.Combine(Path.GetTempPath(),"Atlas-Zotero-"+Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(copy.zoteroTemp);
+                string target=Path.Combine(copy.zoteroTemp,"snapshot.sqlite");
+                string before=Stamp(file),wal=Stamp(file+"-wal");
+                if(File.Exists(file+"-journal")&&new FileInfo(file+"-journal").Length>0)
+                    throw new IOException("Zotero is writing. Retry in a moment.");
+                File.Copy(file,target);
+                if(wal!="absent")File.Copy(file+"-wal",target+"-wal");
+                if(before!=Stamp(file)||wal!=Stamp(file+"-wal")||File.Exists(file+"-journal")&&new FileInfo(file+"-journal").Length>0)
+                    throw new IOException("Zotero is writing. Retry in a moment.");
+                copy.Check(sqlite3_open_v2(Encoding.UTF8.GetBytes(target+"\0"),out copy.db,2,IntPtr.Zero));
+                copy.Exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;");
+                if(copy.Query("PRAGMA quick_check(1)")!="ok")throw new IOException("Invalid Zotero snapshot");
+                return copy;
+            }catch(IOException){
+                copy.Dispose();
+                if(attempt==2)throw;
+                System.Threading.Thread.Sleep(150);
+            }catch{copy.Dispose();throw;}
+        }
+        throw new IOException("Zotero unavailable");
+    }
     // Read only stored PDF attachments. Linked files and caller-supplied paths are never followed.
     internal static string ZoteroRecords(string home){
         var file=Path.Combine(home,"zotero.sqlite");
         if(!File.Exists(file))throw new Exception("未找到 Zotero 数据库，请检查设置中的位置，可选择导出的书目文件");
-        using(var source=new Workspace()){
-            source.Check(sqlite3_open_v2(Encoding.UTF8.GetBytes(file+"\0"),out source.db,1,IntPtr.Zero));
-            return source.Query(@"SELECT json_group_array(json_object('title',title,'DOI',doi,'date',yr,'abstractNote',abstractText,'journal',venue,'author',names)) FROM (
-              SELECT i.itemID,MAX(CASE f.fieldName WHEN 'title' THEN v.value END) title,
+        using(var source=OpenZotero(file)){
+            return source.Query(@"SELECT json_group_array(json_object('title',title,'DOI',doi,'date',yr,'abstractNote',abstractText,'journal',venue,'author',names,'zoteroKey',itemKey,'tags',json(tagList))) FROM (
+              SELECT i.itemID,i.key itemKey,(SELECT json_group_array(tg.name) FROM itemTags it JOIN tags tg USING(tagID) WHERE it.itemID=i.itemID) tagList,MAX(CASE f.fieldName WHEN 'title' THEN v.value END) title,
               MAX(CASE f.fieldName WHEN 'DOI' THEN v.value END) doi,
               MAX(CASE f.fieldName WHEN 'date' THEN v.value END) yr,
               MAX(CASE f.fieldName WHEN 'abstractNote' THEN v.value END) abstractText,
@@ -75,8 +106,7 @@ internal sealed class Workspace : IDisposable {
     internal static string ZoteroPdf(string home,string doi,string title){
         var file=Path.Combine(home,"zotero.sqlite");
         if(!File.Exists(file)||String.IsNullOrWhiteSpace(title))return null;
-        using(var source=new Workspace()){
-            source.Check(sqlite3_open_v2(Encoding.UTF8.GetBytes(file+"\0"),out source.db,1,IntPtr.Zero));
+        using(var source=OpenZotero(file)){
             foreach(var field in new[]{"DOI","title"}){
                 var value=field=="DOI"?doi:title;
                 if(String.IsNullOrWhiteSpace(value)||value.Length>1500)continue;
@@ -118,5 +148,15 @@ internal sealed class Workspace : IDisposable {
         if(String.IsNullOrEmpty(old))throw new Exception("暂无可恢复的导入前记录");
         Save(old,true);
     }
-    public void Dispose(){if(db!=IntPtr.Zero){sqlite3_close(db);db=IntPtr.Zero;}}
+    public void Dispose(){
+        if(db!=IntPtr.Zero){sqlite3_close(db);db=IntPtr.Zero;}
+        if(zoteroTemp!=null){
+            try{
+                foreach(string suffix in new[]{"","-wal","-shm","-journal"})
+                    File.Delete(Path.Combine(zoteroTemp,"snapshot.sqlite"+suffix));
+                Directory.Delete(zoteroTemp);
+            }catch(IOException){}
+            zoteroTemp=null;
+        }
+    }
 }

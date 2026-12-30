@@ -1,4 +1,7 @@
 function bindMapNode(g:any,button:HTMLButtonElement,path:string[]){
+ button.dataset.mapPath=JSON.stringify(path)
+ button.onfocus=()=>{g.activeField=button.dataset.mapPath}
+ button.onmousedown=()=>{g.activeField=button.dataset.mapPath;button.focus({preventScroll:true})}
  button.oncontextmenu=e=>{e.preventDefault();openMapEditor(g,path)}
  button.draggable=path.length>1
  button.ondragstart=e=>{
@@ -8,6 +11,9 @@ function bindMapNode(g:any,button:HTMLButtonElement,path:string[]){
   e.dataTransfer.effectAllowed='move'
  }
  button.ondragover=e=>{
+  if(!g.dragPath&&e.dataTransfer?.types.some(t=>['Files','text/plain','text/html','text/uri-list'].includes(t))){
+   e.preventDefault();e.dataTransfer.dropEffect='copy';button.classList.add('dropTarget');return
+  }
   if(!g.dragPath||under(path,g.dragPath))return
   e.preventDefault();button.classList.add('dropTarget')
  }
@@ -16,10 +22,15 @@ function bindMapNode(g:any,button:HTMLButtonElement,path:string[]){
  button.ondrop=e=>{
   e.preventDefault();button.classList.remove('dropTarget')
   const source=g.dragPath;g.dragPath=null
+  if(!source&&e.dataTransfer){
+   e.stopPropagation()
+   mapDrop={...readPaperDrop(e.dataTransfer),path:path.slice()}
+   startBranchImport(path);return
+  }
   if(source&&!under(path,source))openMapEditor(g,source,path)
  }
 }
-function openMapEditor(g:any,path:string[],drop?:string[],nested=false){
+function openMapEditor(g:any,path:string[],drop?:string[],nested=false,initial=""){
  stopClock(g);syncClock(g);if(!nested)closeDrawer()
  const dialog=document.createElement('dialog')
  if(nested)dialog.dataset.nested='true'
@@ -28,11 +39,11 @@ function openMapEditor(g:any,path:string[],drop?:string[],nested=false){
  document.body.append(dialog)
  dialog.onkeydown=e=>e.stopPropagation()
  dialog.onclose=()=>{ReactDOM.unmountComponentAtNode(dialog);dialog.remove()}
- ReactDOM.render(<MapEditor {...{g,path,drop,dialog}}/>,dialog)
+ ReactDOM.render(<MapEditor {...{g,path,drop,dialog,initial}}/>,dialog)
  bindDrawer(dialog)
  dialog.showModal()
 }
-function MapEditor({g,path,drop,dialog}:any){
+function MapEditor({g,path,drop,dialog,initial}:any){
  const [definition,define]=React.useState(()=>(s.mapDefinitions||[]).find(x=>samePath(x.path,path))?.text||'')
  async function proposeDefinition(){
   lock(true);status('正在起草方向定义…')
@@ -42,9 +53,9 @@ function MapEditor({g,path,drop,dialog}:any){
    define(safeDefinition(raw,input.titles));status('仅为草稿，确认保存后生效。')
   }catch(e){status(String(e))}finally{lock(false)}
  }
- const [mode,setMode]=React.useState(drop?'move':'')
+ const [mode,setMode]=React.useState(drop?'move':initial||'')
  const [target,pick]=React.useState<string[]>(drop||[])
- const [name,write]=React.useState('')
+ const [name,write]=React.useState(initial==='rename'?path.at(-1):'')
  const [term,searchFor]=React.useState('')
  const [ids,choose]=React.useState<string[]>([])
  const [err,status]=React.useState('')
@@ -100,14 +111,14 @@ function MapEditor({g,path,drop,dialog}:any){
  <button onClick={()=>apply('definition',{text:definition})}>{definition.trim()?'保存定义':'清除定义'}</button>
  </details>
  <h3>编辑方向</h3>
- {actions.map(([key,label])=><button key={key} disabled={(root&&['move','merge','delete'].includes(key))||(!direct.length&&['split','assign','copy'].includes(key))} onClick={()=>change(key)}>{atlasLocale.t(label)}</button>)}
+ {actions.map(([key,label])=><button key={key} disabled={(root&&['move','merge','delete'].includes(key))||(!direct.length&&['split','assign','copy'].includes(key))} onClick={()=>change(key)}>{atlasLocale.t(label)} {({add:"Tab",rename:"F2",delete:"Delete"})[key]}</button>)}
  {(mapPast.length>0||mapFuture.length>0)&&<h3>本次会话</h3>}
  <button hidden={!mapPast.length} disabled={!mapPast.length} onClick={()=>apply('undo')}>↶ 撤销</button>
  <button hidden={!mapFuture.length} disabled={!mapFuture.length} onClick={()=>apply('redo')}>↷ 重做</button>
  <p>右键节点编辑，也可拖到另一节点上调整层级。拆分与文献归属仅处理直属文献。</p>
  </>:mode==='organize'?<MapOrganizer {...{path,all,apply,lock,dialog,busy}} back={()=>change('')}/>:<>
  <button onClick={()=>change('')}>← 返回</button><h3>{actions.find(a=>a[0]===mode)?.[1]}</h3>
- {named&&<input autoFocus maxLength={90} placeholder="方向名称" value={name} onChange={e=>write(e.target.value)}/>}
+ {named&&<input autoFocus onFocus={e=>e.target.select()} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&name.trim()&&mode!=='split'){e.preventDefault();apply(mode)}}} maxLength={90} placeholder="方向名称" value={name} onChange={e=>write(e.target.value)}/>}
  {needsTarget&&targets.length>12&&<input placeholder="筛选目标方向" value={targetQuery} onChange={e=>{findTarget(e.target.value);pick([])}}/>}
  {needsTarget&&<select aria-label="目标方向" value={JSON.stringify(target)} onChange={e=>pick(JSON.parse(e.target.value))}>
  <option value="[]">{mode==='move'?'选择新的上级方向':'选择目标方向'}</option>
@@ -482,11 +493,22 @@ function MapSearch({g,dialog}:any){
  const authors=term.trim()?people.filter(a=>matches(a.name)):[]
   function locate(a:string[]){dialog.close();closeDrawer();g.since=g.until=0;zoomPath(g,a)}
  const concepts=term.trim()?inventory.nodes.filter(x=>matches(x.name)||labelGroups(s.labelCatalog,x.kind,x.name).some(matches)):[]
- const found=term.trim()?s.papers.filter(p=>p.rank!=='候选'&&[p.title,p.doi,...(p.authors||[])].some(v=>matches(String(v||'')))):[]
+ const found=term.trim()?s.papers.filter(p=>p.rank!=='候选'&&[p.title,p.doi,...(p.authors||[]),...(p.tags||[]).flatMap(t=>[t,"#"+t])].some(v=>matches(String(v||'')))):[]
  const results=term.trim()?all.filter(a=>matches(a.join(' › '))):[]
 
  return <><header>全图搜索<span className="space"/><button aria-label="关闭搜索" onClick={()=>dialog.close()}>×</button></header>
- <section><input autoFocus type="search" aria-label="全图搜索" placeholder="方向、问题、技术路线、论文、作者或 DOI" value={term} onChange={e=>searchFor(e.target.value)}/>
+ <section onKeyDown={e=>{
+  if(e.nativeEvent.isComposing)return
+  const list=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button.reference'))
+  const i=list.indexOf(e.target as HTMLButtonElement)
+  if(e.key==='Enter'&&i<0){e.preventDefault();list[0]?.click()}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault()
+   const n=i+(e.key==='ArrowDown'?1:-1)
+   if(n<0)e.currentTarget.querySelector('input')?.focus()
+   else list[n]?.focus()
+  }
+ }}><input autoFocus type="search" aria-label="全图搜索" placeholder="方向、问题、技术路线、论文、标签、作者或 DOI" value={term} onChange={e=>searchFor(e.target.value)}/>
  <small role="status">{!term.trim()?'搜索全部时间的已收录文献与地图标注。选择地图节点后将切换至全部时间。':results.length+concepts.length+found.length+authors.length?'方向 '+results.length+' · 问题与路线 '+concepts.length+' · 学者 '+authors.length+' · 文献 '+found.length+'，每类最多显示 50 项':'没有匹配结果，请换个关键词。'}</small>
  {results.slice(0,50).map(a=><button className="reference" key={JSON.stringify(a)} onClick={()=>locate(a)}>领域 · {a.join(' › ')} ↗</button>)}
  {concepts.slice(0,50).map(x=><button className="reference" key={x.id} onClick={()=>{dialog.close();g.since=g.until=0;g.global=true;g.reset();focusConcept(g,x)}}>{x.kind==='problem'?'问题':'路线'} · {x.name} ↗</button>)}

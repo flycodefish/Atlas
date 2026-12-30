@@ -12,6 +12,14 @@ declare function workId(p:unknown):string
 declare function chat(prompt:string,label?:string):Promise<string>
 // Keep unfinished work in this window only. commitImport revalidates against the live library.
 let branchIntake=false
+let mapDrop:any=null
+function readPaperDrop(dt:DataTransfer){
+  const uri=dt.getData('text/uri-list'),plain=dt.getData('text/plain')
+  const text=uri.includes('/items/')?uri:plain||uri||new DOMParser().parseFromString(dt.getData('text/html'),'text/html').body.textContent||''
+  const entries=Array.from(dt.items).map(x=>{try{return x.webkitGetAsEntry?.()}catch{return null}}).filter(Boolean)
+  const list=Array.from(dt.files)
+ return {text,entries,list}
+}
 // Draft edits stay in the importing view until the user saves the batch.
 function LabelManager({kind,options,state,run,changed}:any){
  const [label,pick]=React.useState('')
@@ -143,7 +151,7 @@ function ImportMap({items,state,choices,draft,update,fallback,existing=false,run
  </div>)}</div></div>}
  <div className="imDetail" key={index}>
  {!single&&<small>文献详情　{index+1} / {items.length}</small>}
- <h3>{item.title}</h3>
+ <h3>{item.title}</h3>{single&&<PaperTags key={workId(item)} {...{state,item,run}}/>}
  <small>{[item.year,item.venue,item.doi].filter(Boolean).join(' · ')}</small>
  <p>{typeof AuthorLinks==="function"?<AuthorLinks paper={item}/>:item.authors?.join(' · ')}</p>
  {previous&&<p><small>已有归属 · 保留</small>{[...previous.paths,...(previous.concepts?.problem||[]),...(previous.concepts?.method||[])].map(text).join(' / ')}</p>}
@@ -307,7 +315,7 @@ function ProcessedPapers({state,run,finish}:any){
  const [draft,change]=React.useState<any>({})
  const list=state.papers.filter(p=>p.rank!=='候选'&&p.paths?.length).reverse()
  const item=list.find(p=>workId(p)===ref)
- const rows=list.filter(p=>[p.title,p.doi,...(p.authors||[]),...p.paths.flat(),...(p.concepts?.method||[]),...(p.concepts?.problem||[])].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+ const rows=list.filter(p=>[p.title,p.doi,...(p.authors||[]),...(p.tags||[]),...p.paths.flat(),...(p.concepts?.method||[]),...(p.concepts?.problem||[])].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
  const total=Math.ceil(rows.length/20),current=Math.min(page,Math.max(0,total-1))
  if(item){
   const extra=draft[0]?.paths.filter(path=>!item.paths.some(old=>samePath(path,old)))||[]
@@ -319,22 +327,51 @@ function ProcessedPapers({state,run,finish}:any){
     open('');finish('已追加到 '+extra.map(p=>p.join(' › ')).join('、'))
    })}>保存新增分支</button></div></>
  }
- return <><input type="search" placeholder="搜索论文、作者、领域、问题或技术路线" value={query} onChange={e=>{search(e.target.value);turn(0)}}/>
+ return <><input type="search" placeholder="搜索论文、作者、标签、领域、问题或技术路线" value={query} onChange={e=>{search(e.target.value);turn(0)}}/>
  {!rows.length&&<p>{list.length?'没有匹配的论文':'暂时没有已收录的论文'}</p>}
- {rows.slice(current*20,current*20+20).map(p=><button key={workId(p)} className="intakeRow" onClick={()=>{finish('');change({});open(workId(p))}}>
+ {rows.slice(current*20,current*20+20).map(p=><div className="taggableRow" key={workId(p)}><button className="intakeRow" onClick={()=>{finish('');change({});open(workId(p))}}>
  <span>{p.title}<small>{p.authors?.slice(0,4).join(' · ')}　{p.year}</small>
- <span className="intakeTags">{p.paths.map(path=><span key={JSON.stringify(path)}>{path.join(' › ')}</span>)}
+ <span className="intakeTags">{p.tags?.map(t=><span key={t}>{t}</span>)}{p.paths.map(path=><span className="paperTopicPath" key={JSON.stringify(path)}>{path.join(' › ')}</span>)}
  {['problem','method'].map(k=>p.concepts?.[k]?.map(v=><span key={k+v} data-kind={k}>{k==='problem'?'问题':'路线'} · {v}</span>))}</span></span>
- <span>继续处理 ›</span></button>)}
+ <span>继续处理 ›</span></button><QuickTags {...{state,item:p,run}}/></div>)}
  <IntakePager current={current} total={total} change={p=>{turn(p);document.querySelector('.intakeTabs')?.scrollIntoView({block:'nearest'})}}/></>
 }
-function Library(){
+function QuickTags({state,item,run}:any){
+ return <details className="quickTags"><summary>添加标签</summary>
+ <PaperTags {...{state,item,run}}/></details>
+}
+function PaperTags({state,item,run}:any){
+ const [value,set]=React.useState('')
+ const [listId]=React.useState(()=>crypto.randomUUID())
+ const [from,pick]=React.useState('')
+ const tags=[...new Set([...state.papers,...(state.intake||[]).map(q=>q.paper)].flatMap(p=>p.tags||[]))].sort()
+ const next=value.trim()
+ function save(old:string,name:string){
+  if(!item&&!old)return
+  if(!item&&!confirm(atlasLocale.t('将更改所有相关论文的标签')+' · '+old+' → '+(name||'×')))return
+  run(async()=>{await persistLibrary(changePaperTag(state,old,name,item));set('');pick('')})
+ }
+ return <div className="paperTags">{item&&<strong>文献标签</strong>}
+ {item?<div>{(item.tags||[]).map(t=><button type="button" key={t} onClick={()=>save(t,'')}>{t} ×</button>)}</div>:
+ <select value={from} onChange={e=>pick(e.target.value)}><option value="">选择标签</option>{tags.map(t=><option key={t}>{t}</option>)}</select>}
+ <div className="tagInput"><input maxLength={99} list={listId} placeholder={item?'输入或选择标签':'新名称或已有标签'} value={value} onChange={e=>set(e.target.value)}/>
+ <datalist id={listId}>{tags.map(t=><option key={t} value={t}/>)}</datalist>
+ <button disabled={!next||(!item&&(!from||from===next))} onClick={()=>save(from,next)}>{item?'添加标签':'重命名或合并'}</button>
+ {!item&&<button disabled={!from} onClick={()=>save(from,'')}>删除标签</button>}</div></div>
+}
+function Library({unified=false}:any={}){
+ const [,refreshQueue]=React.useReducer(n=>n+1,0)
  const state=s
  const queue=state.intake||[]
- const [page,goPage]=React.useState(()=>branchIntake||!queue.length?'添加':'待处理')
+ const [page,setPage]=React.useState(()=>branchIntake?'添加':unified?(literatureTab==='文献导入'?'添加':literatureTab):queue.length?'待处理':'添加')
+ function goPage(name:string){
+  if(unified)literatureTab=name==='添加'?'文献导入':name==='详情'?'待处理':name
+  setPage(name)
+ }
  const [id,pick]=React.useState(state.reviewCursor||'')
  const [order,orderBy]=React.useState<string[]>([])
  const [done,remember]=React.useState<any>({})
+ const [autoTags,setAutoTags]=React.useState(()=>localStorage.getItem('atlas.importTags')!=='off')
  const [raw,type]=React.useState('')
  const [doi,setDoi]=React.useState('')
  const [title,setTitle]=React.useState('')
@@ -345,12 +382,37 @@ function Library(){
  const [busy,lock]=React.useState(false)
  const [message,setMessage]=React.useState('')
  const [sections,read]=React.useState<any>({id:'',rows:[]})
- React.useEffect(()=>{branchIntake=false},[])
+ const dropPath=React.useRef<string[]|null>(null)
+ React.useEffect(()=>{
+  branchIntake=false
+  if(mapDrop){const payload=mapDrop;mapDrop=null;receiveDrop(payload)}
+ },[])
+ function receiveDrop({text,entries,list,path}:any){
+  dropPath.current=path||null
+  goPage('添加')
+  run(async()=>{
+   let match
+   if(text.trim()&&window.chrome?.webview&&!window.__TAURI__){
+    try{match=zoteroSelection(parseLibrary(await send('intake-zotero')).rows,text)}catch(err){if(!entries.length&&!list.length)throw err}
+    if(match?.rows.length){
+     await ingest(match.rows,'Zotero',match.unmatched?atlasLocale.t('部分条目未匹配，请核对'):'')
+     return
+    }
+   }
+   if(!entries.length&&!list.length)throw Error(atlasLocale.t('未匹配到本机 Zotero 条目，请检查库位置或拖入书目文件'))
+   await files(list.length&&!entries.some(x=>x.isDirectory)?list:await droppedFiles(entries))
+  }).finally(()=>{dropPath.current=null})
+ }
  const pending=queue.find(r=>r.id===id)
  const reviewed=done[id]&&state.papers.find(p=>workId(p)===done[id])
  const item=pending?.paper||reviewed
  const position=order.indexOf(id)
- const visible=queue.filter(r=>(filter==='全部'||(filter==='暂缓'?r.hold:!r.hold))&&[r.paper.title,r.paper.doi,r.source,...r.paper.authors].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+ const words=query.toLowerCase().trim().split(/\s+/)
+ const visible=queue.filter(r=>{
+  if(filter!=='全部'&&(filter==='暂缓'?!r.hold:r.hold))return false
+  const text=[r.paper.title,r.paper.doi,r.source,r.paper.year,...r.draft.paths.flat(),...(r.paper.tags||[]),...r.paper.authors].join(' ').toLowerCase()
+  return words.every(word=>text.includes(word))
+ })
  if(sort==='加入顺序')visible.sort((a,b)=>Number(!!a.hold)-Number(!!b.hold))
  if(sort==='年份优先')visible.sort((a,b)=>Number(b.paper.year||0)-Number(a.paper.year||0))
  if(sort==='最近添加')visible.reverse()
@@ -370,6 +432,8 @@ function Library(){
  async function ingest(rows:any[],source:string,extra=''){
   if(!rows.length)throw Error(extra||'没有可添加的论文')
   const plan=intakePlan(state,rows,source)
+  const path=dropPath.current
+  if(path)for(const q of plan.next.intake.slice(queue.length))q.draft.paths=[path.slice()]
   await persistLibrary(plan.next)
   type('');setDoi('');setTitle('')
   setMessage('新增 '+plan.added+' 篇 · 已有 '+plan.merged+' 篇 · 跳过 '+plan.skipped+' 篇 '+extra)
@@ -380,6 +444,8 @@ function Library(){
    setMessage('正在解析 '+(i+1)+' / '+input.length+' · '+file.name)
    try{
     if(/\.pdf$/i.test(file.name))rows.push(await intakePdfFile(file))
+    else if(/\.xls$/i.test(file.name))throw Error('请将旧版 Excel 另存为 .xlsx 或 CSV 后导入')
+    else if(/\.xlsx$/i.test(file.name))rows.push(...await excelPapers(file))
     else if(/\.(csv|json|bib|bibtex|ris|txt)$/i.test(file.name)){
      if(file.size>12582912)throw Error('书目文件超过 12 MB')
      rows.push(...parseLibrary(await file.text()).rows)
@@ -406,8 +472,14 @@ function Library(){
   else{goPage('待处理');setMessage(hold?'已暂缓':'已确认，本组已处理完毕')}
  }
 
- return <section className="library intake">
- <div className="row intakeTabs" role="group" aria-label="文献整理"><h1>文献整理</h1>
+ return <section className="library intake" onDragOver={e=>{if(page!=='详情')e.preventDefault()}} onDrop={e=>{
+  e.preventDefault()
+  if(busy||page==='详情')return
+  const dt=e.dataTransfer
+  receiveDrop(readPaperDrop(dt))
+ }}>
+ <div className="row intakeTabs" role="group" aria-label="文献整理"><h1>文献</h1>
+ {unified&&['文献检索','智能推荐'].map(name=><button key={name} disabled={busy} aria-pressed={page===name} onClick={()=>{goPage(name);setMessage('')}}>{atlasLocale.t(name)}</button>)}
  <button disabled={busy} aria-pressed={page==='添加'} onClick={()=>{goPage('添加');setMessage('')}}>文献导入</button>
  <button disabled={busy} aria-pressed={page==='待处理'||page==='详情'} onClick={()=>{goPage('待处理');setMessage('')}}>待处理 · {queue.length}</button>
  <button disabled={busy} aria-pressed={page==='已处理'} onClick={()=>{goPage('已处理');setMessage('')}}>已处理</button>
@@ -415,16 +487,13 @@ function Library(){
  <span className="space"/><button disabled={busy} onClick={()=>{tab='探索';render()}}>返回地图 ↗</button></div>
  <output role="status">{message||(busy?'正在处理…':'')}</output>
  <fieldset disabled={busy}>
+ {unified&&(page==='文献检索'||page==='智能推荐')&&<Literature key={page} changed={refreshQueue}/>}
+ {['添加','待处理','已处理'].includes(page)&&<details><summary>管理文献标签</summary><label className="autoPaperTags"><input type="checkbox" checked={autoTags} onChange={e=>{localStorage.setItem('atlas.importTags',e.target.checked?'on':'off');setAutoTags(e.target.checked)}}/>导入时自动获取文献标签</label><small>关闭后仅保留已有标签，仍可手动添加。</small><p>在待处理或已处理列表中点击论文旁的「添加标签」。这里可批量重命名、合并或删除标签。</p><PaperTags state={state} run={run}/></details>}
  {page==='添加'&&<>
- <div className="queueDrop" onDragOver={e=>e.preventDefault()} onDrop={e=>{
-  e.preventDefault()
-  const entries=Array.from(e.dataTransfer.items).map(x=>x.webkitGetAsEntry?.()).filter(Boolean)
-  const list=Array.from(e.dataTransfer.files)
-  run(async()=>files(entries.length?await droppedFiles(entries):list))
- }}>
- <h2>拖入 PDF、文件夹或书目文件</h2>
- <p>支持 BibTeX、RIS、CSV 和 Zotero JSON。添加后逐篇确认归属。</p>
- <label className="intakeFile">选择文件<input type="file" multiple accept=".pdf,.json,.bib,.bibtex,.ris,.csv,.txt" onChange={e=>{const input=Array.from(e.target.files||[]);e.target.value='';if(input.length)run(()=>files(input))}}/></label>
+<div className="queueDrop">
+ <h2>拖入 Zotero 条目、PDF、文件夹或书目文件</h2>
+ <p>支持 Excel (.xlsx)、BibTeX、RIS、CSV 和 Zotero JSON。添加后逐篇确认归属。</p>
+ <label className="intakeFile">选择文件<input type="file" multiple accept=".pdf,.json,.bib,.bibtex,.ris,.xlsx,.csv,.txt" onChange={e=>{const input=Array.from(e.target.files||[]);e.target.value='';if(input.length)run(()=>files(input))}}/></label>
  {window.chrome?.webview&&!window.__TAURI__&&<button onClick={()=>run(async()=>ingest(parseLibrary(await send('intake-zotero')).rows,'Zotero'))}>从本机 Zotero 添加</button>}
  <small>读取设置中指定的 Zotero 库最近 5000 条书目。PDF 正文在本机解析，检测到 DOI 时会向 Crossref 查询元数据。</small>
  </div>
@@ -437,16 +506,26 @@ function Library(){
  </>}
  {page==='已处理'&&<ProcessedPapers state={state} run={run} finish={setMessage}/>}
  {page==='待处理'&&<>
- <div className="row"><input type="search" placeholder="搜索标题、作者、来源或 DOI" value={query} onChange={e=>{turn(0);find(e.target.value)}}/>
+ <div className="row"><input type="search" placeholder="搜索标题、作者、标签、来源或 DOI" value={query} onChange={e=>{turn(0);find(e.target.value)}}/>
  <select aria-label="处理状态" value={filter} onChange={e=>{turn(0);filterBy(e.target.value)}}>{['全部','待整理','暂缓'].map(x=><option key={x} value={x}>{atlasLocale.t(x)}</option>)}</select>
  <select aria-label="排序" value={sort} onChange={e=>{turn(0);sortBy(e.target.value)}}>{['加入顺序','最近添加','年份优先'].map(x=><option key={x} value={x}>{atlasLocale.t(x)}</option>)}</select></div>
  {!visible.length&&<p>{queue.length?'当前筛选没有结果':'没有待处理文献，可以继续添加。'}</p>}
- {visible.slice(currentPage*20,currentPage*20+20).map(r=><button key={r.id} className="intakeRow" onClick={()=>run(async()=>{orderBy(visible.map(x=>x.id));await navigate(r.id)})}>
- <span>{r.paper.title}<small>{r.paper.authors.slice(0,4).join(' · ')||'暂无作者'}　{r.paper.year}　{r.source}</small></span>
- <span>{r.hold?'暂缓':r.draft.paths.length?'已暂存':r.id===state.reviewCursor?'继续整理':'整理'} ›</span></button>)}
+ {visible.slice(currentPage*20,currentPage*20+20).map(r=><div className="taggableRow" key={r.id}><button className="intakeRow" onClick={()=>run(async()=>{orderBy(visible.map(x=>x.id));await navigate(r.id)})}>
+ <span>{r.paper.title}<small>{r.paper.authors.slice(0,4).join(' · ')||'暂无作者'}　{r.paper.year}　{r.source}</small>{!!r.paper.tags?.length&&<span className="paperTagStrip">{r.paper.tags.map(t=><span key={t}>{t}</span>)}</span>}</span>
+ <span>{r.hold?'暂缓':r.draft.paths.length?'已暂存':r.id===state.reviewCursor?'继续整理':'整理'} ›</span></button><QuickTags {...{state,item:r.paper,run}}/>{r.paper.abstract&&<details className="pendingAbstract"><summary>查看摘要</summary><p>{r.paper.abstract}</p></details>}</div>)}
  <IntakePager current={currentPage} total={pages} change={p=>{turn(p);document.querySelector('.intakeTabs')?.scrollIntoView({block:'nearest'})}}/>
  </>}
  {page==='详情'&&item&&<>
+ {pending&&<div className="row intakeDecision"><span className="tag">{pending.source}</span><span>重要程度</span>
+ {['核心','重要','相关'].map(v=><button key={v} aria-pressed={(pending.importance||'相关')===v} onClick={()=>run(()=>persistLibrary({...state,intake:queue.map(q=>q.id===id?{...q,importance:v}:q)}))}>{atlasLocale.t(v)}</button>)}
+ <span className="space"/>
+ {[false,true].map(block=><button key={String(block)} onClick={()=>run(async()=>{
+  if(!confirm(atlasLocale.t(block?'永久排除此条目，今后检索也会跳过。':'从待处理列表移除这篇论文？')))return
+  const next=structuredClone(state)
+  discardIntake(next,id,block)
+  await persistLibrary(next)
+  pick('');goPage('待处理')
+ })}>{block?'永久排除':'移除'}</button>)}</div>}
  {pending&&<details key={'meta'+id}><summary>核对或修正题录</summary>
  <form onSubmit={e=>{
   e.preventDefault()
@@ -479,3 +558,11 @@ function Library(){
  </fieldset></section>
 }
 declare function recordActivity(category:string,message:string):void
+
+document.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||e.isComposing||e.key!=='Enter'||e.ctrlKey||e.altKey||e.metaKey)return
+ const input=e.target
+ if(!(input instanceof HTMLInputElement)||!input.matches('.library .imAdd input,.library .tagInput input'))return
+ const action=input.closest('.imAdd,.tagInput')?.querySelector('button')
+ if(action&&!action.disabled){e.preventDefault();action.click()}
+})

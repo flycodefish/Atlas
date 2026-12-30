@@ -72,7 +72,7 @@ function parseLibrary(raw){
   const doi=normDOI(a.DOI||a.doi)
   const meta=Array.isArray(authors)?authors.filter(o=>o&&(!o.creatorType||o.creatorType==='author')).map((o,i)=>({name:names[i].trim(),id:'',orgs:[],orcid:String(o.ORCID||o.orcid||'')})):[]
   const extra=meta.some(v=>v.orcid)?{scholarMeta:{id:'',at:new Date().toISOString().slice(0,10),source:'本地导入',authors:meta}}:{}
-  rows.push({...extra,versionDois:versionSources(a),...(/^https?:\/\/arxiv\.org\/(?:abs|pdf)\/\d{4}\.\d{4,5}(?:v\d+)?(?:\.pdf)?$/i.test(a.URL||a.url||a.Url||'')?{url:a.URL||a.url||a.Url}:{}),title,abstract:String(a.abstract||a['Abstract Note']||a.abstractNote||''),abstractSource:'本地导入',doi:/^10\.\d+\/\S+$/.test(doi)?doi:'',year,authors:names.map(x=>x.trim()).filter(Boolean),venue:String(a['container-title']||a['Publication Title']||a.publicationTitle||a.journal||a.booktitle||''),tags:[...new Set((Array.isArray(tags)?tags.map(x=>x?.tag??x):String(tags).split(/[;,；]/)).map(x=>String(x).trim()).filter(x=>x&&x.length<100))]})
+  rows.push({...extra,...(/^[A-Z0-9]{8}$/.test(a.zoteroKey)?{zoteroKey:a.zoteroKey}:{}),versionDois:versionSources(a),...(/^https?:\/\/arxiv\.org\/(?:abs|pdf)\/\d{4}\.\d{4,5}(?:v\d+)?(?:\.pdf)?$/i.test(a.URL||a.url||a.Url||'')?{url:a.URL||a.url||a.Url}:{}),title,abstract:String(a.abstract||a['Abstract Note']||a.abstractNote||''),abstractSource:'本地导入',doi:/^10\.\d+\/\S+$/.test(doi)?doi:'',year,authors:names.map(x=>x.trim()).filter(Boolean),venue:String(a['container-title']||a['Publication Title']||a.publicationTitle||a.journal||a.booktitle||''),tags:[...new Set((Array.isArray(tags)?tags.map(x=>x?.tag??x):String(tags).split(/[;,；]/)).map(x=>String(x).trim()).filter(x=>x&&x.length<100))]})
  }
  if(!rows.length)throw Error('未找到带标题的条目，请检查文件格式或使用 Zotero 的 CSL JSON 导出。')
  return {rows,skipped:data.length-rows.length}
@@ -216,9 +216,14 @@ async function persistLibrary(next,activity){
  try{
   await pendingWrite
   if(activity)globalThis.recordActivity?.(...activity)
+  if(next.papers!==prior.papers&&next.papers&&prior.papers){
+   const saved=new Set(prior.papers.filter(p=>p.rank!=='候选').map(workId))
+   for(const p of next.papers)if(p.rank!=='候选'&&!saved.has(workId(p)))
+    globalThis.recordActivity?.('文献','收录论文 · '+p.title)
+  }
   for(const key of Object.keys(next))if(s[key]===prior[key])s[key]=next[key]
  }finally{pendingWrite=null}
- if(typeof refreshBadge==='function'&&(next.teams?.length||next.researchUpdates||next.radar!==prior.radar))refreshBadge()
+ if(typeof refreshBadge==='function'&&(next.intake!==prior.intake||next.teams?.length||next.researchUpdates||next.radar!==prior.radar))refreshBadge()
 }
 // Grouping is workspace metadata. Papers retain their original flat labels.
 function labelKey(value){return value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()}
@@ -284,6 +289,7 @@ async function saveImportPlacements(rows,placements){
 }
 // Pending records are excluded from paper indexes until a single review commits.
 function intakePlan(state,rows,source){
+ if(typeof localStorage!=='undefined'&&localStorage.getItem('atlas.importTags')==='off')rows=rows.map(p=>({...p,tags:[]}))
  const queue=structuredClone(state.intake||[])
  const papers=structuredClone(state.papers)
  const pending=queue.map(r=>r.paper)
@@ -298,6 +304,8 @@ function intakePlan(state,rows,source){
    for(const k of ['doi','abstract','year','venue','scholarMeta','url'])if(!p[k]&&item[k])p[k]=item[k]
    if(!p.authors?.length)p.authors=item.authors
    if(item.referenceDois?.length)p.referenceDois=[...new Set([...(p.referenceDois||[]),...item.referenceDois])]
+   if(item.tags?.length)p.tags=[...new Set([...(p.tags||[]),...item.tags])]
+   if(item.zoteroKey&&!p.zoteroKey)p.zoteroKey=item.zoteroKey
    merged++
    continue
   }
@@ -306,10 +314,55 @@ function intakePlan(state,rows,source){
  }
  return {next:{...state,intake:queue,papers},added,merged,skipped:plan.excluded+plan.duplicates}
 }
+// Candidates referenced by the watch feed retain their identity until confirmation.
+function pendingMatch(state,p){
+ return matchIncoming((state.intake||[]).map(q=>q.paper),p)
+}
+function queueDiscovery(state,p,source,paths=[]){
+ const doi=normDOI(p.doi)
+ if(!p.title?.trim()||state.blocked?.includes(titleKey(p))||doi&&state.blocked?.includes(doi))return 'blocked'
+ const old=matchIncoming(state.papers,p)
+ if(old&&old.rank!=='候选'||pendingMatch(state,p))return 'known'
+ const paper={...old,...p,authors:p.authors||old?.authors||[],tags:p.tags||old?.tags||[]}
+ delete paper.paths;delete paper.rank
+ const row={id:crypto.randomUUID(),paper,source,at:new Date().toISOString(),draft:{paths:structuredClone(paths),method:[],problem:[]}}
+ if(old)row.candidate=workId(old)
+ ;(state.intake??=[]).push(row)
+ return 'added'
+}
+function migrateReview(state){
+ const linked=new Set((state.intake||[]).map(q=>q.candidate))
+ for(const p of state.papers){
+  if(p.rank!=='候选'||p.watchOnly)continue
+  if(linked.has(workId(p)))continue
+  const prior=pendingMatch(state,p)
+  if(prior){
+   const q=state.intake.find(q=>q.paper===prior)
+   q.candidate=workId(p)
+   enrichRecord(prior,p)
+   prior.tags=[...new Set([...(prior.tags||[]),...(p.tags||[])])]
+   if(!q.draft.paths.length)q.draft.paths=structuredClone(p.paths)
+  }else queueDiscovery(state,p,p.source||'历史待审核',p.paths)
+ }
+ return state
+}
+function discardIntake(state,id,block){
+ const row=state.intake.find(x=>x.id===id)
+ if(!row)throw Error('待处理条目已变化')
+ const old=state.papers.find(p=>row.candidate&&workId(p)===row.candidate)||matchIncoming(state.papers,row.paper)
+ if(old?.rank==='候选'){
+  if(block)state.papers=state.papers.filter(p=>p!==old)
+  else old.watchOnly=true
+ }
+ if(block)state.blocked=[...new Set([...state.blocked,normDOI(row.paper.doi)||titleKey(row.paper)])]
+ state.intake=state.intake.filter(x=>x.id!==id)
+ if(state.reviewCursor===id)state.reviewCursor=state.intake[0]?.id||''
+}
 async function confirmIntake(id,choice,cursor){
  const row=s.intake?.find(x=>x.id===id)
  if(!row||!choice?.paths?.length)throw Error('请选择研究领域')
- const p=planLibrary([row.paper],s).result[0]
+ const candidate=row.candidate&&s.papers.find(p=>workId(p)===row.candidate&&p.rank==='候选')
+ const p=planLibrary([candidate||row.paper],s).result[0]
  if(!p)throw Error('这篇论文已排除')
  const refs=await commitImport([p],choice.paths[0],[],row.source,{0:choice},id,cursor)
  return refs[0]
@@ -336,6 +389,20 @@ async function commitImport(rows,path,selected,source,placements={},reviewId=nul
    if(!p.scholarMeta&&item.scholarMeta)p.scholarMeta=item.scholarMeta
 
    p.tags=[...new Set([...(p.tags||[]),...item.tags])]
+  }
+  if(reviewId){
+   if(existing&&s.papers.some(old=>workId(old)===existing&&old.rank!=='候选'))throw Error('这篇论文已收录，请在已处理中追加归属')
+   const row=next.intake.find(q=>q.id===reviewId)
+   if(!row)throw Error('待处理条目已变化')
+   if(row.candidate){
+    p.uid=workId(p)
+    p.title=row.paper.title;p.authors=row.paper.authors;p.abstract=row.paper.abstract
+    if(!row.paper.scholarMeta)delete p.scholarMeta
+   }
+   p.paths=[];delete p.primaryPath;delete p.watchOnly
+   p.tags=row.paper.tags||[]
+   p.rank=['核心','重要','相关'].includes(row.importance)?row.importance:'相关'
+   p.manualIntake=true
   }
   refs.push(workId(p))
   const choice=placements[i]
@@ -824,7 +891,10 @@ function editMap(state,op,inPlace=false){
  if(kind==='add'||kind==='split'){
   if(exists(to))throw Error('已有同名节点，可直接调整文献归属')
   addPath(next.folders,to)
-  if(kind==='add')return next
+  if(kind==='add'){
+   for(const tail of op.branch||[])addPath(next.folders,[...from,...tail])
+   return next
+  }
  }
  if(['split','assign','copy'].includes(kind)){
   if(!op.ids?.length||samePath(from,to)||kind!=='split'&&!exists(to))throw Error('请选择文献和不同的目标方向')
@@ -1172,10 +1242,10 @@ function indexEntities(state){
  return [...edges.values()]
 }
 function snapshotData(state){
+ migrateReview(state)
  ensureIds(state)
  reconcileLibrary(state)
  if(state.teams?.length)teamData(state)
- if(typeof syncUpdates==='function')syncUpdates(state)
  const edges=indexEntities(state)
  const raw=JSON.stringify({...state,entityEdges:edges})
  if(raw.length>6500000)throw Error('工作空间较大，请缩小本次导入范围')
@@ -1608,4 +1678,116 @@ function mapQuality(groups,audit,reviews,replay,previous){
   }
  }
  return lines
+}
+
+// Match complete item references first, then unique titles in Quick Copy citations.
+function zoteroSelection(rows,text){
+ const clean=v=>v.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+ const keys=[...text.matchAll(/(?:items|storage)\/([A-Z0-9]{8})\b/g)].map(m=>m[1])
+ const hits=new Set(),uncertain=new Set()
+ const hasDoi=(line,p)=>p.doi&&line.toLowerCase().split(/\s+/).some(word=>word.replace(/^.*?(?=10\.\d{4,9}\/)/,'').replace(/[.,;]+$/,'')===p.doi.toLowerCase())
+ const accept=(id,list)=>{if(list.length===1)hits.add(list[0]);else uncertain.add(id)}
+ for(const key of new Set(keys))accept(key,rows.filter(p=>p.zoteroKey===key))
+ if(!keys.length){
+  const titles=new Map()
+  for(const p of rows){
+   const title=clean(p.title)
+   if(!title)continue
+   if(!titles.has(title))titles.set(title,[])
+   titles.get(title).push(p)
+  }
+  for(const line of text.split(/[\r\n]+/).filter(x=>x.trim())){
+   const value=' '+clean(line)+' '
+   const matches=[...titles.keys()].filter(t=>value.trim()===t||t.length>=12&&value.includes(' '+t+' '))
+   for(const title of matches.filter(t=>!matches.some(other=>other!==t&&(' '+other+' ').includes(' '+t+' ')))){
+    const list=titles.get(title),exact=list.filter(p=>hasDoi(line,p))
+    accept(title,exact.length?exact:list)
+   }
+   if(!matches.length){
+    const refs=rows.filter(p=>hasDoi(line,p))
+    accept(line,refs)
+   }
+  }
+ }
+ return {rows:[...hits],unmatched:uncertain.size}
+}
+function changePaperTag(state,from,to,target){
+ const replace=p=>{
+  if(target?p!==target:!p.tags?.includes(from))return p
+  const tags=new Set(p.tags||[])
+  if(from)tags.delete(from)
+  if(to)tags.add(to)
+  return {...p,tags:[...tags]}
+ }
+ return {...state,papers:state.papers.map(replace),intake:(state.intake||[]).map(q=>({...q,paper:replace(q.paper)}))}
+}
+
+// Read only worksheet cells and shared strings. Never resolve external links or execute formulas.
+async function excelPapers(file){
+ if(file.size>12582912)throw Error('书目文件超过 12 MB')
+ const buf=await file.arrayBuffer(),view=new DataView(buf),bytes=new Uint8Array(buf)
+ const u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true)
+ const invalid=()=>{throw Error('无法读取工作簿，请另存为未加密的 .xlsx 或 CSV')}
+ let end=buf.byteLength-22
+ while(end>=0&&u32(end)!==0x06054b50)end--
+ if(end<0)invalid()
+ const decoder=new TextDecoder(),parts=new Map()
+ let pos=u32(end+16),budget=32*1024*1024
+ for(let i=0;i<u16(end+10);i++){
+  if(u32(pos)!==0x02014b50)invalid()
+  const len=u16(pos+28),name=decoder.decode(bytes.subarray(pos+46,pos+46+len))
+  if(/^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/.test(name))parts.set(name,pos)
+  pos+=46+len+u16(pos+30)+u16(pos+32)
+ }
+ async function xml(p){
+  const start=u32(p+42),method=u16(p+10)
+  if(u32(start)!==0x04034b50||u16(p+8)&1||![0,8].includes(method))invalid()
+  const offset=start+30+u16(start+26)+u16(start+28)
+  const stream=new Blob([bytes.subarray(offset,offset+u32(p+20))]).stream()
+  const reader=(method?stream.pipeThrough(new DecompressionStream('deflate-raw')):stream).getReader()
+  let text='',size=0
+  while(true){
+   const {done,value}=await reader.read()
+   if(done)break
+   size+=value.length
+   if((budget-=value.length)<0){await reader.cancel();invalid()}
+   text+=decoder.decode(value,{stream:true})
+  }
+  text+=decoder.decode()
+  if(size!==u32(p+24)||/<!DOCTYPE/i.test(text))invalid()
+  const doc=new DOMParser().parseFromString(text,'application/xml')
+  if(doc.querySelector('parsererror'))invalid()
+  return doc
+ }
+ const nodes=(el,key)=>Array.from(el.getElementsByTagNameNS('*',key))
+ const content=el=>nodes(el,'t').map(n=>n.textContent).join('')
+ const strings=parts.has('xl/sharedStrings.xml')?nodes(await xml(parts.get('xl/sharedStrings.xml')),'si').map(content):[]
+ const aliases={标题:'title',题名:'title',论文标题:'title',文献标题:'title',篇名:'title',作者:'author',authors:'author',年份:'year',发表年份:'year',摘要:'abstract',标签:'tags',关键词:'keywords',期刊:'journal',来源:'journal','article title':'title','publication year':'year','author keywords':'keywords','source title':'journal'}
+ const records=[]
+ for(const [name,p] of parts){
+  if(!name.startsWith('xl/worksheets/'))continue
+  let keys
+  for(const row of nodes(await xml(p),'row')){
+   const cells=new Map()
+   for(const [i,c] of nodes(row,'c').entries()){
+    const type=c.getAttribute('t'),v=nodes(c,'v')[0]?.textContent||''
+    const val=type==='s'?strings[Number(v)]:type==='inlineStr'?content(c):v
+    const col=c.getAttribute('r')?.match(/^[A-Z]+/)?.[0]||String(i)
+    if(val)cells.set(col,val.trim())
+   }
+   if(!keys){
+    const headers=new Map()
+    for(const [col,label] of cells){
+     const key=label.toLowerCase()
+     headers.set(col,Object.hasOwn(aliases,key)?aliases[key]:['title','author','year','doi','abstract','journal','tags','keywords','url'].includes(key)?key:label)
+    }
+    if([...headers.values()].includes('title'))keys=headers
+   }else{
+    const record=Object.fromEntries([...cells].filter(([col])=>keys.has(col)).map(([col,v])=>[keys.get(col),v]))
+    if(record.title)records.push(record)
+   }
+  }
+ }
+ if(!records.length)throw Error('请在 Excel 表头中包含标题或 Title 列')
+ return parseLibrary(JSON.stringify(records)).rows
 }

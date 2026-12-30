@@ -440,7 +440,7 @@ function inChannel({item,hits},channel){
  if(channel==='AI 资讯')return industryNews(item)
  if(channel==='科研前沿')return academicNews(item)||feedGroups.find(g=>g.name==='科研机构').feeds.some(f=>item.sources.includes(f.name))
  if(channel==='开源热点')return item.sources.some(v=>['Ollama','Hugging Face','Codex CLI','PyTorch'].includes(v))||/open[- ]source|开源|github\.com/i.test(item.title+' '+item.url)
- if(channel==='我的关注')return hits.some(h=>['主题','关注','问题','兴趣','目标','积累','研究变化','关注成果'].includes(h.group))
+ if(channel==='我的关注')return hits.some(h=>['主题','关注','问题','兴趣','目标','积累','关注成果'].includes(h.group))
  return true
 }
 // Count coverage of this milestone only. A syndication copy or a second
@@ -629,11 +629,7 @@ function rankEvents(state,events,aliases){
  const reports=events.flatMap(item=>item.reports||[item])
  const byReport=new Map(rankNews(state,reports,aliases).map(row=>[row.item,row]))
  const followed=new Map((state.radar?.items||[]).filter(r=>r.doi).map(r=>[normDOI(r.doi),r.from.join(' · ')]))
- const changes=new Map()
- if(state.researchUpdates?.rows?.length)for(const r of updateRows(state)){
-  const doi=normDOI(r.p.doi)
-  if(doi&&r.row.status!=='已忽略'&&!changes.has(doi))changes.set(doi,r.entry?.title||r.path.at(-1))
- }
+
  return events.map(item=>{
   const signals=new Map()
   for(const r of item.reports||[item]){
@@ -643,7 +639,7 @@ function rankEvents(state,events,aliases){
      signals.set(key,{...hit,via:r!==item.primary&&item.reports?reportHost(r):''})
    }
    const doi=normDOI(r.doi)
-   if(doi&&changes.has(doi))signals.set('研究变化',{group:'研究变化',label:changes.get(doi),weight:20})
+
    if(doi&&followed.has(doi))signals.set('关注成果',{group:'关注成果',label:followed.get(doi),weight:14})
   }
   const hits=[...signals.values()].sort((a,b)=>b.weight-a.weight)

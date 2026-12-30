@@ -1419,10 +1419,8 @@ body:has(#watchNotice) #releaseNotice:not(:empty){max-height:45vh;overflow:auto}
 .axisMenu button[aria-pressed=true],.axisMenu button:hover{color:var(--accent);background:var(--tint)}
 #branches .concept:not(.emptyConcept) span{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35;overflow:hidden}
 
-#reviewQueue .paperRow[hidden]{display:none}
 .reviewAbstract p{white-space:pre-line;overflow-wrap:anywhere;line-height:1.75}
 .reviewMore summary,.reviewAbstract summary{cursor:pointer;color:var(--accent)}
-#reviewQuery{flex:1;min-width:0}
 
 .assistantPanel .turnActions{display:flex;flex-wrap:wrap;gap:4px;margin-block:8px}
 .assistantPanel .turnActions button{font-size:13px;padding:5px 8px;margin:0}
@@ -1471,10 +1469,6 @@ body:has(#watchNotice) #releaseNotice:not(:empty){max-height:45vh;overflow:auto}
 .library .organizeScope label:only-child{grid-column:1/-1}
 .library .organizeScope select{display:block;width:100%;min-width:0;margin:5px 0 0;text-overflow:ellipsis}
 .organizeActions:not(:empty){margin-top:10px}
-#reviewQueue .reviewMore{margin-left:auto}
-#reviewQueue .reviewMore[open]{flex-basis:100%;margin:6px 0 0}
-#reviewQueue .reviewMore[open] summary{margin-bottom:8px}
-#reviewQueue .reviewAbstract[open] p{padding:12px 16px;margin:10px 0;background:var(--tint);border-left:2px solid var(--accent);border-radius:0 8px 8px 0}
 .assistantPanel .sendScope{overflow-wrap:anywhere}
 .assistantPanel .turnActions button:disabled{opacity:.55}
 @container (max-width:540px){.library .organizeScope{grid-template-columns:minmax(0,1fr)}}
@@ -1483,7 +1477,6 @@ body:has(#watchNotice) #releaseNotice:not(:empty){max-height:45vh;overflow:auto}
  .content :is(.settingsNav,.channelBar) button{font-size:14px;padding:8px 0}
  .content .paperActions>button:not(.paperTitle,.reference){white-space:normal;padding:7px 9px}
  .content .litQuery button.primary{padding-inline:12px}
- #reviewQueue #reviewQuery{flex-basis:100%}
 }
 
 .assistantPanel>section>h2{margin:0 0 12px;overflow-wrap:anywhere;font-size:clamp(20px,2vw,24px)}
@@ -1815,3 +1808,57 @@ html:lang(en) :is(.assistantPanel,.appearance,.panel) button{overflow-wrap:anywh
 @media(max-width:940px){
  html:lang(en) #chrome .pages svg,html:lang(en) #chrome .askSuffix{display:none}
 }
+
+.paperTags {margin: .7rem 0}
+.paperTags .tagInput {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.paperTags .tagInput input {flex:1;min-width:9rem}
+.paperTags button {font-size:.9em;padding:.35em .65em;margin:.15em}
+#branches button[data-map-path]:focus-visible {outline:2px solid currentColor;outline-offset:4px}
+
+.taggableRow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 14px}
+.taggableRow .quickTags summary{cursor:pointer;color:var(--accent);font-size:14px}
+.taggableRow .quickTags[open]{grid-column:1/-1}
+.taggableRow:has(.quickTags[open]) .intakeRow{grid-column:1/-1}
+.paperTags strong{display:block;font-size:14px;color:var(--accent);margin-bottom:6px}
+
+.library .intakeDecision button[aria-pressed=true]{color:var(--accent);font-weight:700;box-shadow:inset 0 -2px currentColor}
+.library .intakeTabs{flex-wrap:wrap}
+
+.taggableRow .pendingAbstract{grid-column:1/-1;overflow-wrap:anywhere;font-size:14px}
+
+.content .litQuery.searchLine{flex-wrap:nowrap;align-items:stretch;gap:10px}
+.litSearchBox{flex:1;min-width:0;display:flex;align-items:center;background:var(--field);border:1px solid var(--outline);border-radius:12px}
+.litSearchBox:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--tint)}
+.content .litSearchBox>input{border:none;background:transparent;box-shadow:none;outline:none;min-width:0;width:0;flex:1}
+.searchMode{flex:none;position:relative}
+.content .searchMode button{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:9px 12px;background:none;border:0;box-shadow:none;font-size:14px;white-space:nowrap;color:var(--ink)}
+.content .searchMode .modeToggle{border-left:1px solid var(--outline);border-radius:0;padding:4px 14px;color:var(--accent)}
+.modePanel{position:absolute;right:0;top:calc(100% + 14px);width:min(276px,75vw);max-height:min(420px,55vh);overflow:auto;background:var(--surface);border:1px solid var(--outline);box-shadow:0 10px 30px var(--shade);border-radius:14px;padding:6px;z-index:40}
+.content .modePanel button{width:100%;border-radius:8px}
+.content .modePanel button:is(:hover,[aria-pressed=true]),.sourceChoices label:hover{background:var(--tint);color:var(--accent)}
+.content .modePanel .sourceToggle{margin-top:4px;border-top:1px solid var(--outline)}
+.sourceChoices label{display:flex;align-items:center;gap:9px;padding:7px 12px;font-size:14px;cursor:pointer;border-radius:7px}
+.content .sourceChoices input[type=checkbox]{flex:none;width:16px;height:16px;padding:0;margin:0}
+.sourceChoices small{display:block;margin:6px 12px}
+@media(max-width:580px){.content .searchMode .modeToggle{font-size:12px;gap:4px;padding:4px 7px}.content .litQuery.searchLine{gap:5px}}
+
+.content .modePanel{padding:7px;box-shadow:0 12px 36px #0002,0 2px 6px #0001;border-color:var(--edge)}
+.content .searchMode .modePanel button,.content .modePanel .sourceChoices label{padding:10px 13px;border-radius:9px;transition:background .14s,color .14s;cursor:pointer}
+.content .searchMode .modePanel button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent);font-weight:650}
+.content .searchMode .modePanel button:is(:hover,:focus-visible),.content .modePanel .sourceChoices label:is(:hover,:focus-within){background:color-mix(in srgb,var(--accent) 19%,transparent);color:var(--accent);transform:none}
+.content .modePanel .sourceChoices{padding:3px;background:color-mix(in srgb,var(--accent) 4%,transparent);border-radius:10px}
+.content .autoPaperTags{display:flex;gap:9px;align-items:center;margin:12px 0 5px;cursor:pointer}
+.content .autoPaperTags input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+
+.content .searchMode button.modeToggle{cursor:pointer;border-radius:0 9px 9px 0;transition:background-color .15s,box-shadow .15s}
+.content .searchMode button.modeToggle:is(:hover,:focus-visible,[aria-expanded=true]){
+ background-color:color-mix(in srgb,var(--accent) 15%,transparent);
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 26%,transparent);
+ transform:none
+}
+.paperTagStrip{display:flex;flex-wrap:wrap;gap:5px 8px;margin:9px 0 12px}
+.paperTagStrip>span{max-width:100%;overflow-wrap:anywhere;font-size:13px;line-height:1.55;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}
+
+.intakeTags>span.paperTopicPath{border:1px solid var(--outline);border-radius:999px;background:transparent}
+.content .paperTags>div:not(.tagInput)>button{background:color-mix(in srgb,var(--accent) 9%,transparent);border:0;border-radius:6px;color:var(--accent);box-shadow:none}
+.content .paperTags>div:not(.tagInput)>button:hover{background:color-mix(in srgb,var(--accent) 18%,transparent)}

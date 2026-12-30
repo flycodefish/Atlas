@@ -333,7 +333,7 @@ function drawResearch(g,place,w,h){
   $('#hint').textContent=!rows.length?'暂无匹配记录 · 可切换到全部时间或导入文献':authors?'弧线表示本页合著 · 点击署名查看关系':'弧线指向本页被引用的论文 · 点击查看摘要'
   return
  }
- const getKids=p=>[...(idx.get(p)?.children||[])]
+ const getKids=p=>g.foldedPaths?.has(JSON.stringify(p))?[]:[...(idx.get(p)?.children||[])]
  if(global){
   // Keep leaves of each subtree contiguous even when imports arrive interleaved.
   const colors=new Map(getKids(root).map((v,i)=>[v,palette.nodes[i%6]]))

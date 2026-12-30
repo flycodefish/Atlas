@@ -82,7 +82,7 @@ function Notebook({initial,dialog,g,seed}:{seed:Memo|null;initial:string[]|null;
  {draft?<form onSubmit={e=>{e.preventDefault();commit({entry:{...draft,stage:idea?draft.stage||ideaStages[0]:'',next:idea?draft.next:''}})}}>
  <label>记录类型<select value={draft.kind} onChange={e=>edit({kind:e.target.value})}>{entryKinds.map(x=><option key={x} value={x}>{atlasLocale.t(x)}</option>)}</select></label>
  <input value={draft.title} placeholder="标题（选填）" maxLength={160} onChange={e=>edit({title:e.target.value})}/>
- <textarea autoFocus required rows={7} maxLength={30000} value={draft.body} placeholder={idea?'你观察到什么现象？如何验证？':'记录理解、证据或自己的判断…'} onChange={e=>edit({body:e.target.value})}/>
+ <textarea onKeyDown={e=>{if(e.ctrlKey&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit()}}} autoFocus required rows={7} maxLength={30000} value={draft.body} placeholder={idea?'你观察到什么现象？如何验证？':'记录理解、证据或自己的判断…'} onChange={e=>edit({body:e.target.value})}/>
  {idea&&<><label>验证进度<select value={draft.stage||ideaStages[0]} onChange={e=>edit({stage:e.target.value})}>{ideaStages.map(x=><option key={x} value={x}>{atlasLocale.t(x)}</option>)}</select></label>
  <input value={draft.next} placeholder="下一步准备做什么？" onChange={e=>edit({next:e.target.value})}/></>}
  <details><summary>关联文献 · {draft.refs.length} 篇</summary>

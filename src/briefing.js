@@ -20,12 +20,7 @@ function briefSources(state,news,aliases,from,to,fusion=true){
   const key=contentKey(JSON.stringify([kind,id,at,title,doi,p?paperKey(p):item?newsStamp(item):detail.text]))
   out.push({kind,key,at,rank,reason,title,doi,...detail})
  }
- for(const event of updateRows(state)){
-  const {row,p,entry,path,priority}=event
-  if(!inside(row.at)||row.status==='已忽略')continue
-  add('研究变化',[updateKey(row),row.stamp],row.at,60+priority*20,
-   (entry?.title||path.at(-1))+' · '+event.reason,{p,ai:row.ai})
- }
+
  const papers=new Map(state.papers.map(p=>[normDOI(p.doi)||titleKey(p),p]))
  for(const item of state.radar?.items||[]){
   const p=papers.get(normDOI(item.doi)||item.key),at=Date.parse(item.at)
@@ -89,7 +84,7 @@ function makeBrief(state,news,aliases,hours,manual,now=Date.now()){
  const trends=sources.filter(r=>r.highlight).slice(0,newsMix(state.mode).limit)
  const selected=sources.filter(r=>!r.highlight)
  // Keep research changes ahead of the reserved industry slots.
- const start=Math.max(selected.filter(r=>r.kind==='研究变化').length,12-trends.length)
+ const start=Math.max(0,12-trends.length)
  selected.splice(start,0,...trends)
  const groups=briefGroups(selected)
  const issue={from,to:now,hours,manual,groups,fusion:true}

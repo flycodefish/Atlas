@@ -16,6 +16,22 @@ function recordActivity(category,message){
  }catch{console.warn('软件日志写入失败')}
 }
 function migrateActivity(state){
+ const history=state.researchUpdates?.rows
+ if(history?.length){
+  try{
+   const data=readActivity()
+   if(!data.archivedChanges){
+    const titles=new Map(state.papers.map(p=>[p._id,p.title]))
+    for(const row of history){
+     if(!Number.isFinite(row.at))continue
+     data.rows.push({at:new Date(row.at).toISOString(),category:'研究记录',message:('历史研究变化 · '+(titles.get(row.paper)||row.paper)+' · '+(row.ai?.text||row.status)).slice(0,200)})
+    }
+    data.rows.sort((a,b)=>b.at.localeCompare(a.at))
+    data.archivedChanges=true
+    storeActivity(data)
+   }
+  }catch{console.warn('旧日志暂未迁移')}
+ }
  if(!Array.isArray(state.mapLog))return
  try{
   const data=readActivity()

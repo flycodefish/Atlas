@@ -285,7 +285,7 @@ function watchMerge(state,results,now){
     if(new Set(meta.authors.filter(a=>target.ids.includes(a.id)).map(a=>a.id)).size<(target.key?2:1))continue
    }
    const source=pre?'arXiv':'OpenAlex'
-   const paper={separateSignatures:true,doi,title:work.title.trim(),year:work.publication_date.slice(0,4),rank:'候选',paths:[],authors:pre?pre.authors:meta.authors.map(a=>a.name),source,date:new Date(now).toLocaleDateString(),abstract:(pre?pre.summary:abstractOA(work)).slice(0,10000),abstractSource:source,venue:pre?'arXiv':work.primary_location?.source?.display_name||''}
+   const paper={watchOnly:true,separateSignatures:true,doi,title:work.title.trim(),year:work.publication_date.slice(0,4),rank:'候选',paths:[],authors:pre?pre.authors:meta.authors.map(a=>a.name),source,date:new Date(now).toLocaleDateString(),abstract:(pre?pre.summary:abstractOA(work)).slice(0,10000),abstractSource:source,venue:pre?'arXiv':work.primary_location?.source?.display_name||''}
    if(pre)paper.url=pre.url
    else paper.scholarMeta=meta
    const key=watchPaperKey(paper)

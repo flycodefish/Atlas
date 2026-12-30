@@ -83,7 +83,7 @@ function stars(){return s.topics.map(p=>btn(setupTopic(p)+' ×',()=>follow(p),'a
 function step(n){s.step=n;save();render()}
 function setup(){
  let n=s.step
- if(!n)return '<div class="intro"><header>'+brand+'<small>本地工作空间　 /　 01</small></header><section class="hero"><div class="eyebrow">ATLAS　 /　 RESEARCH EXPLORER</div><h1>看见研究全貌，<br><em>找到下一个问题。</em></h1><p>沿着研究问题，串起论文、方法与团队。<br>从你关心的领域，开始绘制自己的科研地图。</p>'+btn('开始探索　　 →',()=>step(1),'primary')+(window.atlasDev||window.__TAURI__?'':btn('从 GitHub 恢复',openGithubRestore,'restoreGit'))+btn('从本地恢复',chooseSpace,'flat')+'</section><footer><span>◉　个人档案保存在本机</span><span>ATLAS　 /　 v1.0.0</span></footer></div>'
+ if(!n)return '<div class="intro"><header>'+brand+'<small>本地工作空间　 /　 01</small></header><section class="hero"><div class="eyebrow">ATLAS　 /　 RESEARCH EXPLORER</div><h1>看见研究全貌，<br><em>找到下一个问题。</em></h1><p>沿着研究问题，串起论文、方法与团队。<br>从你关心的领域，开始绘制自己的科研地图。</p>'+btn('开始探索　　 →',()=>step(1),'primary')+(window.atlasDev||window.__TAURI__?'':btn('从 GitHub 恢复',openGithubRestore,'restoreGit'))+btn('从本地恢复',chooseSpace,'flat')+'</section><footer><span>◉　个人档案保存在本机</span><span>ATLAS　 /　 v1.1.0</span></footer></div>'
  let body='',title=['','从认识你开始','你想探索什么？','连接 AI 助手','确认你的地图'][n]
  if(n===1)body='<p>这些信息可跳过，也可以稍后在设置里修改。</p>'+profile()
  if(n===3)body=api()
@@ -237,7 +237,7 @@ async function search(q,path,latest=false){
  const url='https://api.crossref.org/works?rows=12&query.bibliographic='+encodeURIComponent(q)+(latest?'&sort=published&order=desc&filter=from-pub-date:'+new Date(Date.now()-30*86400000).toISOString().slice(0,10)+',until-pub-date:'+new Date().toISOString().slice(0,10):'')
  const items=(await academic(url)).message.items,next=structuredClone(s)
  const n=ingest(items,path,next)
- await persistLibrary(next,['文献','检索新增候选 '+n+' 篇']);notify('新增 '+n+' 篇候选，重复 DOI 已合并');if(tab===origin){literatureTab='待审核';tab='候选';render()}
+ await persistLibrary(next,['文献','检索新增候选 '+n+' 篇']);notify('新增 '+n+' 篇候选，重复 DOI 已合并');if(tab===origin){literatureTab='待处理';tab='候选';render()}
  }catch(e){notify('检索失败，请检查网络或接口访问权限 · '+e.message)}finally{busy=false}
 }
 function bib(list){
@@ -283,7 +283,7 @@ function paper(p){
  const review=p.rank==='候选'
  const summary=review&&abstractText(p.abstract)
  const preview=summary?'<details class="reviewAbstract"><summary>查看摘要</summary><p>'+esc(summary)+'</p></details>':'<button class="flat" data-i="'+open+'">'+atlasLocale.t(review?'详情 · 暂无摘要':'查看摘要 →')+'</button>'
- return '<article class="card paperRow" data-open="'+open+'"><p>'+esc(p.paths.map(a=>a.at(-1)).join(' · '))+'　/　'+esc(p.year||'年份未知')+'　<span class="tag">'+esc(atlasLocale.t(p.rank))+'</span></p><h3><button class="paperTitle" data-i="'+open+'">'+esc(p.title)+' ↗</button></h3>'+ (p.citationLinks||[]).map(l=>'<p>'+esc(l.source||'OpenAlex')+' · '+esc(atlasLocale.t(l.direction==='引用它'?'本篇引用了':'本篇被以下文献引用'))+' '+esc(l.title)+'</p>').join('')+'<p>'+esc(p.authors.join(', '))+'</p><small>DOI　'+esc(p.doi||atlasLocale.t('未提供'))+' · '+atlasLocale.t('收录于')+' '+esc(p.date)+'</small>'+(summary?preview:'')+'<div class="row paperActions">'+(summary?'':preview)+['核心','重要','相关'].map(v=>btn(atlasLocale.t(v),()=>rank(p,v),p.rank===v?'active':'flat')).join('')+'<details class="reviewMore"><summary>更多</summary>'+btn('导出 BibTeX',()=>send('bib',bib([p])),'paperExport')+btn('移除',()=>remove(p,false),'flat')+btn('永久排除',()=>remove(p,true),'flat danger')+'</details></div></article>'
+ return '<article class="card paperRow" data-open="'+open+'"><p>'+esc(p.paths.map(a=>a.at(-1)).join(' · '))+'　/　'+esc(p.year||'年份未知')+'　<span class="tag">'+esc(atlasLocale.t(p.rank))+'</span></p><h3><button class="paperTitle" data-i="'+open+'">'+esc(p.title)+' ↗</button></h3>'+ (p.citationLinks||[]).map(l=>'<p>'+esc(l.source||'OpenAlex')+' · '+esc(atlasLocale.t(l.direction==='引用它'?'本篇引用了':'本篇被以下文献引用'))+' '+esc(l.title)+'</p>').join('')+'<p>'+esc(p.authors.join(', '))+'</p>'+paperTagStrip(p)+'<small>DOI　'+esc(p.doi||atlasLocale.t('未提供'))+' · '+atlasLocale.t('收录于')+' '+esc(p.date)+'</small>'+(summary?preview:'')+'<div class="row paperActions">'+(summary?'':preview)+['核心','重要','相关'].map(v=>btn(atlasLocale.t(v),()=>rank(p,v),p.rank===v?'active':'flat')).join('')+'<details class="reviewMore"><summary>更多</summary>'+btn('导出 BibTeX',()=>send('bib',bib([p])),'paperExport')+btn('移除',()=>remove(p,false),'flat')+btn('永久排除',()=>remove(p,true),'flat danger')+'</details></div></article>'
 }
 async function generateWatchDigest(){
  if(!s.enabled)return notify('请先在设置中连接 AI')
@@ -295,44 +295,9 @@ async function generateWatchDigest(){
  await persistLibrary({...s,watchDigest:'AI 草稿 · 未写入地图 · '+new Date().toLocaleString()+'\n'+result});if(tab==='今日')render()
  }catch(e){notify(e.message)}
 }
-let candidateDirection='',reviewQuery=''
-function filterQueue(){
- const input=app.querySelector('#reviewQuery')
- if(!input){reviewQuery='';return}
- input.value=reviewQuery
- const words=reviewQuery.trim().toLowerCase().split(/\s+/)
- const papers=s.papers.filter(p=>p.rank==='候选')
- let count=0
- app.querySelectorAll('#reviewQueue .paperRow').forEach((row,i)=>{
-  const p=papers[i]
-  const text=[p.title,p.doi,p.year,...p.authors,...p.paths.flat()].join(' ').toLowerCase()
-  row.hidden=!words.every(w=>text.includes(w))
-  if(!row.hidden)count++
- })
- app.querySelector('#reviewCount').textContent=count?'显示 '+count+' / '+papers.length+' 篇':'无匹配，请清空或修改关键词'
-}
-app.addEventListener('input',e=>{if(e.target.id==='reviewQuery'){reviewQuery=e.target.value;filterQueue()}})
-app.addEventListener('change',e=>{if(e.target.id==='candidateDirection')candidateDirection=e.target.value})
-function candidatePage(){
- const paths=s.topics.filter(p=>p.length>1&&p.at(-1).trim())
- const pending=s.papers.filter(p=>p.rank==='候选')
- const selected=paths.find(p=>pathKey(p)===candidateDirection)||paths.find(p=>samePath(p,s.path))||paths[0]
- const lookup=()=>{
-  const path=paths.find(p=>pathKey(p)===$('#candidateDirection').value)
-  if(!path)return
-  const name=path.at(-1).trim()
-  return search(queries.get(name)||name,path,true)
- }
- const options=paths.map(p=>'<option value="'+esc(pathKey(p))+'"'+(p===selected?' selected':'')+'>'+esc(p.slice(1).join(' › '))+'</option>').join('')
- const picker=paths.length?'<div class="row"><label for="candidateDirection">方向检索</label><select id="candidateDirection">'+options+'</select>'+btn('检索近 30 天 ↗',lookup)+'</div><small>通过 Crossref 检索，新增文献进入待审核列表。</small>':''
- return '<h1>待审核文献</h1>'+picker+(pending.length?
-  '<p>选择重要程度即可收录。永久排除后，后续检索将跳过该文献。</p><div class="row"><input type="search" id="reviewQuery" aria-label="筛选待审核文献" placeholder="标题、作者、方向、年份或 DOI"><small id="reviewCount"></small></div>'+pending.map(paper).join(''):
-  '<p>暂无待审核文献。'+(paths.length?'可在上方选择关注方向检索。':'在探索页关注具体方向后，即可在这里检索。')+'</p>')
-}
 function page(){
- if(tab==='导入')return '<div id="library"></div>'
  if(tab==='探索')return explore()
- if(tab==='候选')return '<div id="discovery"></div>'+(literatureTab==='待审核'?'<div id="reviewQueue">'+candidatePage()+'</div>':'')
+ if(tab==='候选')return '<div id="discovery"></div>'
  if(tab==='今日')return '<div id="watchFeed"></div>'
  
  if(tab==='学者'||tab==='团队')return '<div id="scholars"></div>'
@@ -343,6 +308,7 @@ function page(){
 const pageOffsets=new Map()
 let renderedTab=''
 function render(){
+ if(tab==='导入'){tab='候选';literatureTab='文献导入'}
  const refreshing=renderedTab===tab
  if(renderedTab)pageOffsets.set(renderedTab,window.scrollY)
  renderedTab=s.step>=5?tab:''
@@ -359,14 +325,14 @@ function render(){
  backdrop(firstWelcome&&!exploring&&s.step<5?(s.step===0?0:1):2)
  const titles={'团队':'RESEARCH NETWORK','导入':'KNOWLEDGE IMPORT','今日':'RESEARCH NEWS','候选':'LITERATURE','学者':'RESEARCH NETWORK','设置':'PREFERENCES'}
  app.innerHTML=exploring?explore():s.step<5?setup():'<section class="content"><div class="eyebrow">'+titles[tab]+'　 /　 ATLAS</div>'+(tab==='设置'?'<h1>设置</h1>'+settingsNav():'')+'<div class="spread"><div>'+page()+'</div>'+(tab==='设置'?'<div id="appearance"></div>':'')+'</div></section>'
- if(tab==='候选'||reviewQuery)filterQueue()
+
  shell()
  if(tab==='设置'){showSettingsGroup(settingsGroup);bindActivity()}
  if(refreshing&&!exploring)app.querySelectorAll('.content,.panel').forEach(el=>el.style.animation='none')
  if(exploring)mountTree()
  window.scrollTo(0,pageOffsets.get(renderedTab)||0)
 }
-send('load').then(data=>{if(data){const loaded=reconcileLibrary(JSON.parse(data));delete loaded.entityEdges;indexEntities(loaded);migrateActivity(loaded);Object.assign(s,loaded)}syncUpdates(ensureIds(s));globalThis.recordActivity?.('系统','启动 Atlas');render()}).catch(e=>{shell();app.textContent='读取工作空间失败，未覆盖原数据。'+String(e);app.style.padding='110px 8vw'})
+send('load').then(data=>{if(data){const loaded=migrateReview(reconcileLibrary(JSON.parse(data)));delete loaded.entityEdges;indexEntities(loaded);migrateActivity(loaded);Object.assign(s,loaded)}ensureIds(s);globalThis.recordActivity?.('系统','启动 Atlas');render()}).catch(e=>{shell();app.textContent='读取工作空间失败，未覆盖原数据。'+String(e);app.style.padding='110px 8vw'})
 
 
 
